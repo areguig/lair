@@ -30,101 +30,55 @@ public enum GuestConnection {
         }
     }
 
-    /// omp: its user `mcp.json`, edited in place, keeping every other server.
+    /// omp: its user `mcp.json`, through AgentKit, under Lair's name.
     public struct Omp: Sendable {
-        public let file: URL
+        let registration: MCPRegistration.Omp
+        public var file: URL { registration.file }
 
-        public static let standard = Omp(file: FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: ".omp/agent/mcp.json"))
+        public static let standard = Omp(file: MCPRegistration.Omp.standardFile)
 
         public init(file: URL) {
-            self.file = file
+            registration = .init(name: serverName, file: file)
         }
 
-        public var isConnected: Bool { (try? servers())?[serverName] != nil }
+        public var isConnected: Bool { registration.isConnected }
 
         /// omp gives up on a tool call after 30 s unless told otherwise, so its timeout covers the answer wait.
         public func connect(url: URL, token: String, answerSeconds: Int) throws {
-            var all = try servers()
-            all[serverName] = [
-                "type": "http",
-                "url": url.absoluteString,
-                "headers": ["Authorization": "Bearer \(token)"],
-                "timeout": (answerSeconds + 30) * 1000,
-            ]
-            try write(all)
+            try registration.connect(url: url, token: token, timeoutSeconds: answerSeconds + 30)
         }
 
         public func disconnect() throws {
-            var all = try servers()
-            guard all.removeValue(forKey: serverName) != nil else { return }
-            try write(all)
-        }
-
-        private func document() throws -> [String: Any] {
-            guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
-            return try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
-        }
-
-        private func servers() throws -> [String: Any] {
-            try document()["mcpServers"] as? [String: Any] ?? [:]
-        }
-
-        private func write(_ servers: [String: Any]) throws {
-            var document = try document()
-            document["mcpServers"] = servers
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: document,
-                                                  options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            try data.write(to: file, options: .atomic)
+            try registration.disconnect()
         }
     }
 
     /// Claude Code: through its own CLI, at user scope, so every session on this Mac can join.
     public struct ClaudeCode: Sendable {
-        /// The CLI, found on the login shell's PATH.
-        public let command: String
-        public let environment: [String: String]
+        let registration: MCPRegistration.ClaudeCode
+        public var command: String { registration.command }
 
         public init(command: String = "claude", environment: [String: String]) {
-            self.command = command
-            self.environment = environment
+            registration = .init(name: serverName, command: command, environment: environment)
         }
 
-        public func isConnected() async -> Bool {
-            (try? await run(["mcp", "get", serverName])) != nil
-        }
+        public func isConnected() async -> Bool { await registration.isConnected() }
 
         public func connect(url: URL, token: String) async throws {
-            if await isConnected() { try await disconnect() }
-            try await run(["mcp", "add", "--scope", "user", "--transport", "http", serverName, url.absoluteString,
-                           "--header", "Authorization: Bearer \(token)"])
+            try await Self.saying { try await registration.connect(url: url, token: token) }
         }
 
         public func disconnect() async throws {
-            try await run(["mcp", "remove", "--scope", "user", serverName])
+            try await Self.saying { try await registration.disconnect() }
         }
 
-        @discardableResult
-        private func run(_ arguments: [String]) async throws -> String {
-            try await GuestConnection.run(command, arguments, environment: environment)
+        private static func saying(_ work: () async throws -> Void) async throws {
+            do { try await work() } catch let failure as MCPRegistration.Failure { throw Failure.command(failure.output) }
         }
     }
 
     /// Whether `command` runs at all on the login shell's PATH.
     public static func isInstalled(_ command: String, environment: [String: String]) async -> Bool {
-        (try? await run(command, ["--version"], environment: environment)) != nil
-    }
-
-    /// Its output, or what it said when it failed.
-    @discardableResult
-    static func run(_ command: String, _ arguments: [String], environment: [String: String]) async throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = [command] + arguments
-        process.environment = environment
-        let result = try await ProcessRun.run(process, includingErrors: true)
-        guard result.status == 0 else { throw Failure.command(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return result.output
+        await MCPRegistration.isInstalled(command, environment: environment)
     }
 }
