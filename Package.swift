@@ -13,7 +13,7 @@ let package = Package(
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.9.0"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.28.0"),
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
-        .package(path: "../agentkit"),
+        .package(url: "https://github.com/areguig/agentkit.git", .upToNextMinor(from: "0.1.0")),
     ],
     targets: [
         .target(name: "LairCore", dependencies: [.product(name: "AgentKit", package: "agentkit")]),
