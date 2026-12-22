@@ -120,7 +120,6 @@ import os
         update(silent: config.isSilent)
         if guestSettings != config.guests {
             guestSettings = config.guests
-            sweepIdleGuests()
             if config.guests == nil { for call in calls where call.visitor != nil { dismiss(call) } }
         }
     }
@@ -141,6 +140,14 @@ import os
         await notifier.setUp()
         environment = await LoginShell.environment()
         await prepare()
+    }
+
+    /// Looks for guests gone quiet, for as long as the app runs.
+    func sweep(every interval: Duration = .seconds(30)) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            dismissIdleGuests()
+        }
     }
 
     /// Microphone access and the voice models; run again by "Try again" after a failure.
@@ -372,7 +379,6 @@ import os
 
     /// The guest server's settings, from the config; nil while it's off.
     @ObservationIgnored var guestSettings: GuestSettings?
-    @ObservationIgnored var idleSweep: Task<Void, Never>?
 
     /// Saves a new agent in the config and returns it with its id; set by the app.
     @ObservationIgnored var saveAgent: ((AgentConfig) -> AgentConfig?)?
