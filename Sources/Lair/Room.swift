@@ -183,6 +183,12 @@ import os
         if call.inCall { hangUp(call) } else { summon(call) }
     }
 
+    /// The hang-up shortcut: the call button for whoever is in focus, but it never starts a call.
+    func hangUpFocused() {
+        guard let call = focused, call.inCall else { return }
+        toggle(call)
+    }
+
     /// Hands the floor to `call`; the agent that was speaking goes on working silently.
     func focus(_ call: Call) {
         call.unread = false
