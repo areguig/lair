@@ -145,6 +145,7 @@ struct LairApp: App {
         KeyboardShortcuts.onKeyUp(for: .pushToTalk) { room.releaseTalk() }
         KeyboardShortcuts.onKeyDown(for: .hangUp) { room.pressHangUp() }
         Task { await room.start() }
+        Task { await room.sweep() }
         Task { await registry.refresh() }
     }
 

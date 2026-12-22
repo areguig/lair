@@ -2,9 +2,13 @@ import LairCore
 import Synchronization
 
 /// An agent that says nothing, and remembers whether it was stopped.
-final class FakeSession: AgentSession {
+final class FakeSession: WorksInBackground {
     private let isStopped = Mutex(false)
     var stopped: Bool { isStopped.withLock { $0 } }
+
+    let isWorkingInBackground: Bool
+
+    init(workingInBackground: Bool = false) { isWorkingInBackground = workingInBackground }
 
     func ask(_ text: String) throws -> AgentTurn { AgentTurn { $0.finish() } }
     func interrupt() {}

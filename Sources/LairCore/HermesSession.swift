@@ -7,7 +7,7 @@ import Synchronization
 /// Work Hermes hands to a background subagent ends the turn early; its result lands in the session history later
 /// and never starts a turn by itself. So after a turn that delegated, the history is watched and each result
 /// starts a turn that tells it, published on `ownTurns` like any agent's own turn.
-public final class HermesSession: AgentSession {
+public final class HermesSession: WorksInBackground {
     public struct Credentials: Sendable {
         public var apiKey: String
         /// Extra headers, for when Hermes sits behind a proxy that wants its own token.
@@ -136,6 +136,8 @@ public final class HermesSession: AgentSession {
         ownTurnsContinuation.finish()
         problemsContinuation.finish()
     }
+
+    public var isWorkingInBackground: Bool { delegations.withLock { $0.watcher != nil } }
 
     private func watchDelegations() {
         delegations.withLock { state in

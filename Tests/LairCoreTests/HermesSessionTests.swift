@@ -123,6 +123,8 @@ extension HermesSessionTests {
         var told: [AgentReply] = []
         for try await reply in turn { told.append(reply) }
         #expect(told == [.text("Up for 3 days.")])
+        while session.isWorkingInBackground, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(!session.isWorkingInBackground)
         session.stop()
         #expect(await ownTurns.next() == nil)
     }
@@ -146,6 +148,7 @@ extension HermesSessionTests {
         for try await _ in try session.ask("Check the uptime in the background") {}
         var problems = session.problems.makeAsyncIterator()
         #expect(await problems.next()?.contains("302") == true)
+        #expect(session.isWorkingInBackground)
 
         StubServer.replies["messages"] = (200, """
             {"data": [{"id": 3, "role": "user", "content": "[ASYNC DELEGATION BATCH COMPLETE — d] done"}]}
