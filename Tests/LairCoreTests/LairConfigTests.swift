@@ -39,6 +39,29 @@ struct LairConfigTests {
         #expect(try LairConfig.load(from: url).keyboardTerminal == .herdr)
     }
 
+    @Test func listensAndShowsTheIslandUnlessTurnedOff() {
+        var config = LairConfig.initial
+        #expect(config.listensForAnswers && config.showsIsland)
+        config.listenForAnswers = false
+        config.island = false
+        #expect(!config.listensForAnswers && !config.showsIsland)
+    }
+
+    @Test func pausesNormallyBeforeSendingUnlessToldOtherwise() throws {
+        let url = temporaryURL()
+        try LairConfig.initial.save(to: url)
+        #expect(try LairConfig.load(from: url).sendingPause == .normal)
+        var config = LairConfig.initial
+        config.pauseBeforeSending = .long
+        try config.save(to: url)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains(#""pauseBeforeSending" : "long""#))
+        #expect(try LairConfig.load(from: url).sendingPause == .long)
+    }
+
+    @Test func eachPauseLastsAsLongAsSettingsSays() {
+        #expect(SendingPause.allCases.map(\.seconds) == [0.8, 1.5, 2.5])
+    }
+
     /// Configs from before ACP: their Claude Code and omp agents become those presets, keeping their settings.
     @Test func readsClaudeCodeAndOmpAgentsAsTheirPresets() throws {
         let url = temporaryURL()

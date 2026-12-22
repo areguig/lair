@@ -27,7 +27,8 @@ public actor VoiceModels {
 
     /// Where the voice detector is in what it has heard so far.
     public struct Detector: Sendable {
-        fileprivate var state: VadStreamState
+        fileprivate var state = VadStreamState.initial()
+        fileprivate let segmentation: VadSegmentationConfig
         /// 16 kHz samples already heard.
         public fileprivate(set) var heard = 0
         public var speaking: Bool { state.triggered }
@@ -35,8 +36,6 @@ public actor VoiceModels {
 
     /// The detector reads 16 kHz audio in chunks of this many samples (256 ms).
     public static let detectorChunk = VadManager.chunkSize
-    /// Silence that ends speech; short, so your answer goes as soon as you stop.
-    private static let endOfSpeech = VadSegmentationConfig(minSilenceDuration: 0.8)
 
     public init() {}
 
@@ -62,13 +61,17 @@ public actor VoiceModels {
         progress?(.voices)
         // The first start downloads the voice model; the first synthesis warms it up, so pay for both now.
         _ = try await speech(for: "Ready.", voice: warmUpVoice, language: .english)
-        // Only listening for answers needs it; without it you press the key as before.
+        await loadDetection()
+    }
+
+    /// Only listening for answers needs it; without it you press the key as before.
+    func loadDetection() async {
         vad = try? await VadManager()
     }
 
-    /// A fresh detector, or nil when the model couldn't load.
-    public func detector() -> Detector? {
-        vad == nil ? nil : Detector(state: .initial())
+    /// A fresh detector that hears speech end after `pause`, or nil when the model couldn't load.
+    public func detector(pause: SendingPause) -> Detector? {
+        vad == nil ? nil : Detector(segmentation: VadSegmentationConfig(minSilenceDuration: pause.seconds))
     }
 
     /// Feeds the detector every whole chunk of `samples` it hasn't heard yet.
@@ -77,7 +80,7 @@ public actor VoiceModels {
         var detector = detector
         while samples.count - detector.heard >= Self.detectorChunk {
             let chunk = Array(samples[detector.heard..<detector.heard + Self.detectorChunk])
-            detector.state = try await vad.processStreamingChunk(chunk, state: detector.state, config: Self.endOfSpeech).state
+            detector.state = try await vad.processStreamingChunk(chunk, state: detector.state, config: detector.segmentation).state
             detector.heard += Self.detectorChunk
         }
         return detector

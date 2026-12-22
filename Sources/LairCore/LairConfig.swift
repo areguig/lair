@@ -5,6 +5,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
     public var agents: [AgentConfig]
     /// After the agent speaks, listen a few seconds for your reply without a key press; unset means on.
     public var listenForAnswers: Bool?
+    /// How long a silence ends that reply; unset means normal.
+    public var pauseBeforeSending: SendingPause?
     /// Lair shows at the top of the screen, grown out of the notch; unset means on.
     public var island: Bool?
     /// Agents on this Mac may speak and ask you things through Lair; unset means off.
@@ -21,6 +23,7 @@ public struct LairConfig: Codable, Equatable, Sendable {
     }
 
     public var listensForAnswers: Bool { listenForAnswers != false }
+    public var sendingPause: SendingPause { pauseBeforeSending ?? .normal }
     public var showsIsland: Bool { island != false }
     public var soundSettings: SoundSettings { sounds ?? SoundSettings() }
     public var isSilent: Bool { silent == true }
