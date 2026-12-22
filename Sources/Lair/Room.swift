@@ -41,6 +41,8 @@ import os
     @ObservationIgnored var listensForAnswers: Bool
     /// How long a silence ends your reply when no key is held.
     @ObservationIgnored private(set) var sendingPause: SendingPause
+    /// How long a call stays open with nothing going on; nil is for ever.
+    @ObservationIgnored private var hangUpAfterMinutes: Int?
     /// Lair writes instead of speaking; set from the config, the panel's menu or by voice.
     private(set) var silent: Bool
     /// The sentence being said now by the agent in focus, for the island's read-along caption.
@@ -79,6 +81,7 @@ import os
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
         sendingPause = config.sendingPause
+        hangUpAfterMinutes = config.hangUpAfterMinutes
         silent = config.isSilent
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
@@ -114,6 +117,7 @@ import os
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
         sendingPause = config.sendingPause
+        hangUpAfterMinutes = config.hangUpAfterMinutes
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
         speaker?.sounds = sounds
@@ -142,11 +146,12 @@ import os
         await prepare()
     }
 
-    /// Looks for guests gone quiet, for as long as the app runs.
+    /// Looks for calls and guests gone quiet, for as long as the app runs.
     func sweep(every interval: Duration = .seconds(30)) async {
         while !Task.isCancelled {
             try? await Task.sleep(for: interval)
             dismissIdleGuests()
+            hangUpQuietCalls()
         }
     }
 
@@ -195,6 +200,15 @@ import os
         Self.log.notice("hang-up shortcut: \(self.focused?.inCall == true ? "the call in focus" : "the other calls", privacy: .public)")
         if let call = focused, call.inCall { return toggle(call) }
         for call in calls where call.inCall && !call.guest { hangUp(call) }
+    }
+
+    func hangUpQuietCalls() {
+        guard let minutes = hangUpAfterMinutes, minutes > 0 else { return }
+        let cutoff = Date.now - TimeInterval(minutes * 60)
+        for call in calls where call.isQuiet(since: cutoff) {
+            hangUp(call)
+            call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet."))
+        }
     }
 
     /// Hands the floor to `call`; the agent that was speaking goes on working silently.

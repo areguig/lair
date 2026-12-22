@@ -7,6 +7,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
     public var listenForAnswers: Bool?
     /// How long a silence ends that reply; unset means normal.
     public var pauseBeforeSending: SendingPause?
+    /// A call where nobody says or does anything for this long hangs up; unset means never.
+    public var hangUpAfterMinutes: Int?
     /// Lair shows at the top of the screen, grown out of the notch; unset means on.
     public var island: Bool?
     /// Agents on this Mac may speak and ask you things through Lair; unset means off.

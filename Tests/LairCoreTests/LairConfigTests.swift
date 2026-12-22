@@ -58,6 +58,14 @@ struct LairConfigTests {
         #expect(try LairConfig.load(from: url).sendingPause == .long)
     }
 
+    @Test func callsStayOpenUnlessGivenAQuietSpell() throws {
+        let url = temporaryURL()
+        try LairConfig.initial.save(to: url)
+        #expect(try LairConfig.load(from: url).hangUpAfterMinutes == nil)
+        try Data(#"{"agents":[],"hangUpAfterMinutes":15}"#.utf8).write(to: url)
+        #expect(try LairConfig.load(from: url).hangUpAfterMinutes == 15)
+    }
+
     @Test func eachPauseLastsAsLongAsSettingsSays() {
         #expect(SendingPause.allCases.map(\.seconds) == [0.8, 1.5, 2.5])
     }

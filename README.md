@@ -9,7 +9,7 @@ A macOS menu-bar app to talk with your coding agents by voice. Speech-to-text an
 - **First launch:** a welcome window downloads the voices (with progress), asks for the microphone and lists the agents it found on your Mac.
 - **English or French:** pick a language for each agent in Settings › Agents. A French agent speaks with a French voice (Estelle, Eve or Charles); English agents have 19 voices. Lair understands both. The app's screens are in English.
 - **Talk:** hold <kbd>⌥ Space</kbd>, speak, let go. The agent answers out loud. Talking over it cuts it off.
-- **Hang up from anywhere:** pick a shortcut in Settings › General; it ends the call in focus. Press it again to end the others.
+- **Hang up from anywhere:** pick a shortcut in Settings › General; it ends the call in focus. Press it again to end the others. Calls can also hang up by themselves after a quiet spell (off by default).
 - **Just reply:** after the agent answers, Lair listens for a few seconds (a ring empties on the talk button). Talk, and it sends once you pause for 1.5 seconds. Change the pause or turn it off in Settings › General.
 - **The island:** Lair grows out of the notch when an agent talks or needs you, with its choices and OKs right there, and gets out of the way after. It never steals focus. While Lair speaks, it shows the sentence being said; in silent mode, the written answer.
 - **The panel:** click Lair in the menu bar. Your agents sit in a sidebar with what each one is doing (speaking, needs your OK, at your keyboard), and the conversation beside it, with the model menu and the ⋯ menu in its header.
@@ -105,7 +105,7 @@ Use **Settings…** in the panel, or edit `~/.config/lair/config.json`, which La
 | `url`, `headers` | Hermes: API address, and names of extra headers such as a proxy token |
 | `disabled` | `true` turns the agent off: it keeps its settings but leaves the panel (the **On** switch in Settings) |
 
-At the top level, `"listenForAnswers": false` stops Lair listening for your reply after each answer. `"pauseBeforeSending"` is the silence that ends your reply: `short` (0.8 s), `normal` (1.5 s, the default) or `long` (2.5 s). `"silent": true` makes Lair write instead of speak. `"sounds": { "volume": 0.5, "off": ["listening"] }` sets the volume (0 to 1) and switches off kinds: `listening`, `done`, `needsYou`, `problems`. `"terminal"` is where Continue at keyboard opens: `terminal` (the default), `iterm`, `ghostty` or `herdr`.
+At the top level, `"listenForAnswers": false` stops Lair listening for your reply after each answer. `"pauseBeforeSending"` is the silence that ends your reply: `short` (0.8 s), `normal` (1.5 s, the default) or `long` (2.5 s). `"hangUpAfterMinutes": 15` hangs up a call after that many minutes with nothing going on. `"silent": true` makes Lair write instead of speak. `"sounds": { "volume": 0.5, "off": ["listening"] }` sets the volume (0 to 1) and switches off kinds: `listening`, `done`, `needsYou`, `problems`. `"terminal"` is where Continue at keyboard opens: `terminal` (the default), `iterm`, `ghostty` or `herdr`.
 
 Secrets (API keys, header values) live in the Keychain, never in the file. A soul, which is extra instructions for one Claude Code or omp agent, is a Markdown file at `~/.config/lair/souls/<id>.md`.
 

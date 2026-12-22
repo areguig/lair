@@ -22,8 +22,8 @@ import Testing
         let quiet = visitor("quiet", heard: 31), recent = visitor("recent", heard: 29)
         let sweep = Task { await room.sweep(every: .milliseconds(5)) }
         defer { sweep.cancel() }
-        while quiet.inCall { await Task.yield() }
-        #expect(recent.inCall)
+        while quiet.inCall, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(!quiet.inCall && recent.inCall)
     }
 
     @Test func aGuestWaitingForYourAnswerStays() {
