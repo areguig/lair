@@ -32,7 +32,7 @@ let package = Package(
         .testTarget(name: "LairCoreTests", dependencies: ["LairCore"]),
         .testTarget(name: "LairACPTests", dependencies: ["LairACP", "LairCore"]),
         .testTarget(name: "LairVoiceTests", dependencies: ["LairVoice", "LairCore"]),
-        .testTarget(name: "LairTests", dependencies: ["Lair"]),
+        .testTarget(name: "LairTests", dependencies: ["Lair", "LairCore", "LairMCP"]),
         .testTarget(name: "LairMCPTests", dependencies: ["LairMCP", .product(name: "MCP", package: "swift-sdk")]),
     ]
 )
