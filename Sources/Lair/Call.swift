@@ -38,6 +38,8 @@ import os
     var lines: [Line] = []
     /// The session you went on with in the agent's CLI: Lair stays quiet for it until it comes back.
     var atKeyboard: String?
+    /// You asked for the keyboard during a turn: it goes there once the call is free.
+    var keyboardNext = false
     var pendingApproval: ApprovalRequest?
     /// Finished or needs you while you were talking to someone else.
     var unread = false {

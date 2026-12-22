@@ -133,7 +133,7 @@ extension Room {
                 call.turnID = nil
                 call.state = .ready
                 if let readAfter { hold(call, answer: readAfter) }
-                if !call.ownTurnsWaiting.isEmpty { playWaitingTurn(in: call) } else if listenAfter { listenForAnswer(in: call) }
+                if !call.ownTurnsWaiting.isEmpty { playWaitingTurn(in: call) } else if listenAfter, !call.keyboardNext { listenForAnswer(in: call) }
             }
         }
         let clock = Self.clock

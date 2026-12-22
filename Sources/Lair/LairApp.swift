@@ -293,6 +293,9 @@ struct MenuBarIcon: View {
                 call.state = .thinking
             case "keyboard":
                 call.atKeyboard = "demo"
+            case "keyboardnext":
+                call.state = .thinking
+                call.keyboardNext = true
             case "longmodel":
                 call.state = .ready
                 call.details = "vmlx/Qwen3.6 35B-A3B 4-bit (local) · Thinking: medium thinking"

@@ -324,12 +324,15 @@ struct RoomView: View {
                 .opacity(deaf ? 0.35 : 1)
                 .help(deaf ? "\(call.agent.name) listens when it asks you something" : "Hold to talk")
             if room.canHandOff(call) {
-                RoundButton(symbol: "keyboard", tint: nil, size: 38) { room.handOff(call) }
-                    .disabled(call.state != .ready)
-                    .help(call.state == .ready
+                RoundButton(symbol: "keyboard", tint: call.keyboardNext ? .accentColor : nil, size: 38) { room.pressKeyboard(call) }
+                    .disabled(!call.inCall)
+                    .help(call.keyboardNext
+                          ? "Going to the keyboard after this turn; press again to stay on voice"
+                          : call.inCall
                           ? "Continue at keyboard: go on with \(call.agent.name) in its CLI; quit it to come back here"
-                          : "Continue at keyboard, once \(call.agent.name) is in a call and between turns")
+                          : "Continue at keyboard, once \(call.agent.name) is in a call")
                     .accessibilityLabel("Continue \(call.agent.name) at the keyboard")
+                    .accessibilityValue(call.keyboardNext ? "After this turn" : "")
             }
         }
     }
@@ -435,6 +438,7 @@ struct RoomView: View {
         case .ready: return "Hold \(key) to talk"
         case .listening where room.answering?.callID == call.id: return "Listening for your reply · just talk"
         case .listening: return "Listening… let go when you're done"
+        case .thinking where call.keyboardNext, .speaking where call.keyboardNext: return "Going to the keyboard after this turn"
         case .thinking: return "Thinking… hold \(key) to cut in"
         case .speaking: return "Speaking · hold \(key) to cut in"
         case .waiting:
