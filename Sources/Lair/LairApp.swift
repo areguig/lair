@@ -8,6 +8,8 @@ import SwiftUI
 
 extension KeyboardShortcuts.Name {
     static let pushToTalk = Self("pushToTalk", initial: .init(.space, modifiers: [.option]))
+    /// Unset until you pick one.
+    static let hangUp = Self("hangUp")
 }
 
 /// The talk shortcut as shown in the panel, kept current when it's changed in Settings.
@@ -141,6 +143,7 @@ struct LairApp: App {
         updates = Updates()
         KeyboardShortcuts.onKeyDown(for: .pushToTalk) { room.pressTalk() }
         KeyboardShortcuts.onKeyUp(for: .pushToTalk) { room.releaseTalk() }
+        KeyboardShortcuts.onKeyDown(for: .hangUp) { room.pressHangUp() }
         Task { await room.start() }
         Task { await registry.refresh() }
     }
