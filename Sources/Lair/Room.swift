@@ -39,6 +39,8 @@ import os
     var answering: Answering?
     /// Off in General settings: you always press the key.
     @ObservationIgnored var listensForAnswers: Bool
+    /// How long a silence ends your reply when no key is held.
+    @ObservationIgnored private(set) var sendingPause: SendingPause
     /// Lair writes instead of speaking; set from the config, the panel's menu or by voice.
     private(set) var silent: Bool
     /// The sentence being said now by the agent in focus, for the island's read-along caption.
@@ -76,6 +78,7 @@ import os
         calls = config.enabledAgents.map(Call.init)
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
+        sendingPause = config.sendingPause
         silent = config.isSilent
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
@@ -110,6 +113,7 @@ import os
         calls = next + calls.filter(\.stranger)
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
+        sendingPause = config.sendingPause
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
         speaker?.sounds = sounds
