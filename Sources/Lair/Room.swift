@@ -39,6 +39,10 @@ import os
     var answering: Answering?
     /// Off in General settings: you always press the key.
     @ObservationIgnored var listensForAnswers: Bool
+    /// How long a silence ends your reply when no key is held.
+    @ObservationIgnored private(set) var sendingPause: SendingPause
+    /// How long a call stays open with nothing going on; nil is for ever.
+    @ObservationIgnored private var quietMinutes: Int?
     /// Lair writes instead of speaking; set from the config, the panel's menu or by voice.
     private(set) var silent: Bool
     /// The sentence being said now by the agent in focus, for the island's read-along caption.
@@ -76,6 +80,8 @@ import os
         calls = config.enabledAgents.map(Call.init)
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
+        sendingPause = config.sendingPause
+        quietMinutes = config.quietMinutes
         silent = config.isSilent
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
@@ -110,13 +116,14 @@ import os
         calls = next + calls.filter(\.stranger)
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
+        sendingPause = config.sendingPause
+        quietMinutes = config.quietMinutes
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
         speaker?.sounds = sounds
         update(silent: config.isSilent)
         if guestSettings != config.guests {
             guestSettings = config.guests
-            sweepIdleGuests()
             if config.guests == nil { for call in calls where call.visitor != nil { dismiss(call) } }
         }
     }
@@ -137,6 +144,15 @@ import os
         await notifier.setUp()
         environment = await LoginShell.environment()
         await prepare()
+    }
+
+    /// Looks for calls and guests gone quiet, for as long as the app runs.
+    func sweep(every interval: Duration = .seconds(30)) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            dismissIdleGuests()
+            hangUpQuietCalls()
+        }
     }
 
     /// Microphone access and the voice models; run again by "Try again" after a failure.
@@ -177,6 +193,22 @@ import os
         focus(call)
         if call.atKeyboard != nil { return takeBackByHand(call) }
         if call.inCall { hangUp(call) } else { summon(call) }
+    }
+
+    /// The hang-up shortcut ends the call in focus; with none there, it ends your other calls. It never starts one.
+    func pressHangUp() {
+        Self.log.notice("hang-up shortcut: \(self.focused?.inCall == true ? "the call in focus" : "the other calls", privacy: .public)")
+        if let call = focused, call.inCall { return toggle(call) }
+        for call in calls where call.inCall && !call.guest { hangUp(call) }
+    }
+
+    func hangUpQuietCalls() {
+        guard let minutes = quietMinutes else { return }
+        let cutoff = Date.now - TimeInterval(minutes * 60)
+        for call in calls where call.isQuiet(since: cutoff) {
+            hangUp(call)
+            call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet."))
+        }
     }
 
     /// Hands the floor to `call`; the agent that was speaking goes on working silently.
@@ -361,7 +393,6 @@ import os
 
     /// The guest server's settings, from the config; nil while it's off.
     @ObservationIgnored var guestSettings: GuestSettings?
-    @ObservationIgnored var idleSweep: Task<Void, Never>?
 
     /// Saves a new agent in the config and returns it with its id; set by the app.
     @ObservationIgnored var saveAgent: ((AgentConfig) -> AgentConfig?)?

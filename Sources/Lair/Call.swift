@@ -25,8 +25,14 @@ import os
 
     var agent: AgentConfig
     var state = State.offline {
-        didSet { if state == .ready, oldValue != .ready { becameReady?() } }
+        didSet {
+            guard state == .ready, oldValue != .ready else { return }
+            quietSince = .now
+            becameReady?()
+        }
     }
+    /// When the call last became free: every turn, question and approval ends there.
+    @ObservationIgnored var quietSince = Date.distantPast
     /// Set by the room, so a turn the agent took by itself is heard as soon as the call is free, however it got free.
     @ObservationIgnored var becameReady: (@MainActor () -> Void)?
     var lines: [Line] = []
@@ -34,7 +40,10 @@ import os
     var atKeyboard: String?
     var pendingApproval: ApprovalRequest?
     /// Finished or needs you while you were talking to someone else.
-    var unread = false
+    var unread = false {
+        // Now you can hear it: the quiet starts here, not when the agent finished.
+        didSet { if oldValue, !unread { quietSince = .now } }
+    }
     /// Model and thinking level, once the agent says.
     var details: String?
     /// Models the agent offers on this call, once it lists them.
@@ -81,4 +90,10 @@ import os
 
     var id: String { agent.id }
     var inCall: Bool { state != .offline }
+
+    /// Your own agent with nothing going on since `cutoff`, and nothing it said that you haven't heard.
+    func isQuiet(since cutoff: Date) -> Bool {
+        !guest && state == .ready && !unread && quietSince < cutoff
+            && (session as? any WorksInBackground)?.isWorkingInBackground != true
+    }
 }

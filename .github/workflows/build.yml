@@ -74,3 +74,11 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg" "$RUNNER_TEMP/release/appcast.xml" \
             --title "Lair $GITHUB_REF_NAME" --generate-notes --latest
+      # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
+      - name: Update the Homebrew tap
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "HOMEBREW_TAP_TOKEN is not set; skipping"; exit 0; fi
+          gh api repos/areguig/homebrew-tap/dispatches -f event_type=release -f 'client_payload[project]=lair'

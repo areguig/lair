@@ -668,6 +668,7 @@ private struct GeneralSettings: View {
         Form {
             Section {
                 KeyboardShortcuts.Recorder("Hold to talk:", name: .pushToTalk)
+                KeyboardShortcuts.Recorder("Hang up:", name: .hangUp)
                 Toggle("Listen for my reply after the agent speaks", isOn: Binding(
                     get: { store.config.listensForAnswers },
                     set: { on in
@@ -675,6 +676,31 @@ private struct GeneralSettings: View {
                         config.listenForAnswers = on ? nil : false
                         store.save(config)
                     }))
+                Picker("Pause before sending", selection: Binding(
+                    get: { store.config.sendingPause },
+                    set: { pause in
+                        var config = store.config
+                        config.pauseBeforeSending = pause == .normal ? nil : pause
+                        store.save(config)
+                    })) {
+                    ForEach(SendingPause.allCases, id: \.self) {
+                        Text("\($0.rawValue.capitalized) (\($0.seconds.formatted()) s)").tag($0)
+                    }
+                }
+                .disabled(!store.config.listensForAnswers)
+                Picker("Hang up a quiet call", selection: Binding(
+                    get: { store.config.quietMinutes },
+                    set: { minutes in
+                        var config = store.config
+                        config.hangUpAfterMinutes = minutes
+                        store.save(config)
+                    })) {
+                    Text("Never").tag(Int?.none)
+                    // One set by hand in the file stays listed, so the picker never shows a blank.
+                    ForEach(Set([5, 15, 30, 60] + [store.config.quietMinutes].compactMap { $0 }).sorted(), id: \.self) {
+                        Text("After \($0) min").tag(Int?($0))
+                    }
+                }
                 Toggle("Show Lair at the top of the screen", isOn: Binding(
                     get: { store.config.showsIsland },
                     set: { on in
@@ -703,8 +729,9 @@ private struct GeneralSettings: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pick a shortcut no other app uses; it works from anywhere.")
-                    Text("The mic opens for a few seconds once the agent stops talking, and sends when you stop.")
+                    Text("Pick shortcuts no other app uses; they work from anywhere. Hang up ends the call in focus, then the others.")
+                    Text("The mic opens for a few seconds once the agent stops talking, and sends once you pause for as long as you chose.")
+                    Text("A call isn't quiet mid-turn or while it waits for you. Lair can't see background work, except with Hermes.")
                     Text("At the top, Lair grows out of the notch when someone talks or needs you; click its orb to talk.")
                     Text("Allow notifications to answer approvals from anywhere; without them, answer by voice or in the panel.")
                     Text("Continue at keyboard opens Claude, Codex or omp in its own CLI on the same conversation; quit it to come back.")

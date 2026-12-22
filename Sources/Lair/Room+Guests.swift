@@ -209,17 +209,11 @@ extension Room {
     }
 
     /// Claude Code never says it's gone, so a guest quiet for long enough leaves on its own.
-    func sweepIdleGuests() {
-        idleSweep?.cancel()
+    func dismissIdleGuests() {
         guard let minutes = guestSettings?.idleMinutes else { return }
-        idleSweep = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                let cutoff = Date.now - TimeInterval(minutes * 60)
-                for call in calls where call.visitor != nil && !call.awaitsYou && call.heard < cutoff {
-                    leave(call, note: "Quiet for \(minutes) minutes, so it left. It's back on its next word.")
-                }
-            }
+        let cutoff = Date.now - TimeInterval(minutes * 60)
+        for call in calls where call.visitor != nil && !call.awaitsYou && call.heard < cutoff {
+            leave(call, note: "Quiet for \(minutes) minutes, so it left. It's back on its next word.")
         }
     }
 }
