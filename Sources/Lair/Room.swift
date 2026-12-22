@@ -183,10 +183,11 @@ import os
         if call.inCall { hangUp(call) } else { summon(call) }
     }
 
-    /// The hang-up shortcut: the call button for whoever is in focus, but it never starts a call.
-    func hangUpFocused() {
-        guard let call = focused, call.inCall else { return }
-        toggle(call)
+    /// The hang-up shortcut ends the call in focus; with none there, it ends your other calls. It never starts one.
+    func pressHangUp() {
+        Self.log.notice("hang-up shortcut: \(self.focused?.inCall == true ? "the call in focus" : "the other calls", privacy: .public)")
+        if let call = focused, call.inCall { return toggle(call) }
+        for call in calls where call.inCall && !call.guest { hangUp(call) }
     }
 
     /// Hands the floor to `call`; the agent that was speaking goes on working silently.

@@ -15,21 +15,29 @@ import Testing
             call.session = session
             call.state = .thinking
         }
-        room.hangUpFocused()
+        room.pressHangUp()
         #expect(room.calls.map(\.state) == [.offline, .thinking])
         #expect(sessions.map(\.stopped) == [true, false])
     }
 
+    @Test func pressingAgainHangsUpTheOtherCallsButNotVisitors() {
+        room.calls[1].state = .ready
+        let visitor = room.call(for: Guest(id: "g", name: "visitor", client: "some-tool", folder: nil))
+        room.pressHangUp()
+        #expect(!room.calls[1].inCall)
+        #expect(visitor.inCall)
+    }
+
     @Test func theShortcutNeverStartsACall() {
         room.readiness = .ready
-        room.hangUpFocused()
+        room.pressHangUp()
         #expect(room.calls.allSatisfy { !$0.inCall && $0.lines.isEmpty })
     }
 
     @Test func theShortcutSendsAwayAVisitor() {
         let call = room.call(for: Guest(id: "g", name: "visitor", client: "some-tool", folder: nil))
         room.focus(call)
-        room.hangUpFocused()
+        room.pressHangUp()
         #expect(!room.calls.contains { $0 === call })
         #expect(room.focusedID == "one")
     }

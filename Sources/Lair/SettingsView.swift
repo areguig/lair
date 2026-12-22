@@ -716,7 +716,7 @@ private struct GeneralSettings: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pick shortcuts no other app uses; they work from anywhere. Hang up ends the call in focus.")
+                    Text("Pick shortcuts no other app uses; they work from anywhere. Hang up ends the call in focus, then the others.")
                     Text("The mic opens for a few seconds once the agent stops talking, and sends once you pause for as long as you chose.")
                     Text("At the top, Lair grows out of the notch when someone talks or needs you; click its orb to talk.")
                     Text("Allow notifications to answer approvals from anywhere; without them, answer by voice or in the panel.")

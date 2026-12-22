@@ -143,7 +143,7 @@ struct LairApp: App {
         updates = Updates()
         KeyboardShortcuts.onKeyDown(for: .pushToTalk) { room.pressTalk() }
         KeyboardShortcuts.onKeyUp(for: .pushToTalk) { room.releaseTalk() }
-        KeyboardShortcuts.onKeyDown(for: .hangUp) { room.hangUpFocused() }
+        KeyboardShortcuts.onKeyDown(for: .hangUp) { room.pressHangUp() }
         Task { await room.start() }
         Task { await registry.refresh() }
     }
