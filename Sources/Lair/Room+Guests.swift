@@ -1,5 +1,5 @@
 import Foundation
-import LairACP
+import AgentKitACP
 import LairCore
 import LairMCP
 import LairVoice

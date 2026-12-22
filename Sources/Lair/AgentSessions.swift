@@ -1,5 +1,5 @@
 import Foundation
-import LairACP
+import AgentKitACP
 import LairCore
 
 enum SetupError: Error {
