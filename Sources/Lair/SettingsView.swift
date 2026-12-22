@@ -689,7 +689,7 @@ private struct GeneralSettings: View {
                 }
                 .disabled(!store.config.listensForAnswers)
                 Picker("Hang up a quiet call", selection: Binding(
-                    get: { store.config.hangUpAfterMinutes },
+                    get: { store.config.quietMinutes },
                     set: { minutes in
                         var config = store.config
                         config.hangUpAfterMinutes = minutes
@@ -697,7 +697,7 @@ private struct GeneralSettings: View {
                     })) {
                     Text("Never").tag(Int?.none)
                     // One set by hand in the file stays listed, so the picker never shows a blank.
-                    ForEach(Set([5, 15, 30, 60] + [store.config.hangUpAfterMinutes].compactMap { $0 }).sorted(), id: \.self) {
+                    ForEach(Set([5, 15, 30, 60] + [store.config.quietMinutes].compactMap { $0 }).sorted(), id: \.self) {
                         Text("After \($0) min").tag(Int?($0))
                     }
                 }

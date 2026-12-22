@@ -26,6 +26,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
 
     public var listensForAnswers: Bool { listenForAnswers != false }
     public var sendingPause: SendingPause { pauseBeforeSending ?? .normal }
+    /// Zero or less, written by hand, is never too.
+    public var quietMinutes: Int? { hangUpAfterMinutes.flatMap { $0 > 0 ? $0 : nil } }
     public var showsIsland: Bool { island != false }
     public var soundSettings: SoundSettings { sounds ?? SoundSettings() }
     public var isSilent: Bool { silent == true }

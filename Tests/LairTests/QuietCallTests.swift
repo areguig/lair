@@ -76,6 +76,16 @@ import Testing
         #expect(call.inCall)
     }
 
+    @Test func openingAnAnswerYouHadntHeardStartsTheQuietAgain() {
+        let room = room(hangingUpAfter: 15)
+        room.setSilent(true)
+        let call = call(in: room, quietFor: 16)
+        call.unread = true
+        room.focus(call)
+        room.hangUpQuietCalls()
+        #expect(call.inCall)
+    }
+
     @Test func theQuietStartsAgainAfterEachTurn() {
         let room = room(hangingUpAfter: 15)
         let call = call(in: room, quietFor: 16)

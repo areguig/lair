@@ -42,7 +42,7 @@ import os
     /// How long a silence ends your reply when no key is held.
     @ObservationIgnored private(set) var sendingPause: SendingPause
     /// How long a call stays open with nothing going on; nil is for ever.
-    @ObservationIgnored private var hangUpAfterMinutes: Int?
+    @ObservationIgnored private var quietMinutes: Int?
     /// Lair writes instead of speaking; set from the config, the panel's menu or by voice.
     private(set) var silent: Bool
     /// The sentence being said now by the agent in focus, for the island's read-along caption.
@@ -81,7 +81,7 @@ import os
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
         sendingPause = config.sendingPause
-        hangUpAfterMinutes = config.hangUpAfterMinutes
+        quietMinutes = config.quietMinutes
         silent = config.isSilent
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
@@ -117,7 +117,7 @@ import os
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
         sendingPause = config.sendingPause
-        hangUpAfterMinutes = config.hangUpAfterMinutes
+        quietMinutes = config.quietMinutes
         sounds = config.soundSettings
         keyboardTerminal = config.keyboardTerminal
         speaker?.sounds = sounds
@@ -203,7 +203,7 @@ import os
     }
 
     func hangUpQuietCalls() {
-        guard let minutes = hangUpAfterMinutes, minutes > 0 else { return }
+        guard let minutes = quietMinutes else { return }
         let cutoff = Date.now - TimeInterval(minutes * 60)
         for call in calls where call.isQuiet(since: cutoff) {
             hangUp(call)

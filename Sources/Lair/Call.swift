@@ -40,7 +40,10 @@ import os
     var atKeyboard: String?
     var pendingApproval: ApprovalRequest?
     /// Finished or needs you while you were talking to someone else.
-    var unread = false
+    var unread = false {
+        // Now you can hear it: the quiet starts here, not when the agent finished.
+        didSet { if oldValue, !unread { quietSince = .now } }
+    }
     /// Model and thinking level, once the agent says.
     var details: String?
     /// Models the agent offers on this call, once it lists them.

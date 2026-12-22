@@ -63,7 +63,12 @@ struct LairConfigTests {
         try LairConfig.initial.save(to: url)
         #expect(try LairConfig.load(from: url).hangUpAfterMinutes == nil)
         try Data(#"{"agents":[],"hangUpAfterMinutes":15}"#.utf8).write(to: url)
-        #expect(try LairConfig.load(from: url).hangUpAfterMinutes == 15)
+        #expect(try LairConfig.load(from: url).quietMinutes == 15)
+        var config = LairConfig.initial
+        for never in [nil, 0, -5] {
+            config.hangUpAfterMinutes = never
+            #expect(config.quietMinutes == nil)
+        }
     }
 
     @Test func eachPauseLastsAsLongAsSettingsSays() {
