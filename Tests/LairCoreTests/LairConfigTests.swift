@@ -39,6 +39,14 @@ struct LairConfigTests {
         #expect(try LairConfig.load(from: url).keyboardTerminal == .herdr)
     }
 
+    @Test func listensAndShowsTheIslandUnlessTurnedOff() {
+        var config = LairConfig.initial
+        #expect(config.listensForAnswers && config.showsIsland)
+        config.listenForAnswers = false
+        config.island = false
+        #expect(!config.listensForAnswers && !config.showsIsland)
+    }
+
     @Test func pausesNormallyBeforeSendingUnlessToldOtherwise() throws {
         let url = temporaryURL()
         try LairConfig.initial.save(to: url)
