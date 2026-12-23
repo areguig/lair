@@ -42,6 +42,8 @@ Lair talks to agents over the [Agent Client Protocol](https://agentclientprotoco
 | Hermes on this Mac | `hermes acp` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) |
 | Hermes (remote) | Hermes' OpenAI-compatible API server | Its address and API key |
 
+omp leaves its own MCP servers out of a call unless you name them (omp 19.4.3 or later): `omp config set mcp.acpServers '["my-server"]'`, with the names from its `mcp.json`.
+
 ## Requirements
 
 - macOS 15 or later on Apple Silicon
