@@ -16,13 +16,13 @@ public struct Relay: Equatable, Sendable {
     }
 
     public static func parse(_ text: String, names: [String]) -> Relay? {
-        var rest = Addressing.withoutGreeting(text)
+        var rest = Addressing.withoutGreeting(text, names: names)
         let source = Addressing.leadingName(in: rest, names: names)
-        if let source { rest = Addressing.withoutGreeting(String(source.rest)) }
+        if let source { rest = Addressing.withoutGreeting(String(source.rest), names: names) }
         for filler in fillers where rest.lowercased().hasPrefix(filler) { rest = rest.dropFirst(filler.count) }
         guard let verb = verbs.first(where: { rest.lowercased().hasPrefix($0) }) else { return nil }
         let others = names.filter { $0.caseInsensitiveCompare(source?.name ?? "") != .orderedSame }
-        guard let target = Addressing.leadingName(in: Addressing.withoutGreeting(String(rest.dropFirst(verb.count))),
+        guard let target = Addressing.leadingName(in: Addressing.withoutGreeting(String(rest.dropFirst(verb.count)), names: others),
                                                   names: others, midSentence: true),
               !target.rest.isEmpty
         else { return nil }
