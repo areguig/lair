@@ -412,6 +412,7 @@ struct MenuBarIcon: View {
         hermes.headers = ["X-Access-Token"]
         var config = LairConfig(agents: Demo.agents + [hermes])
         if agent == "french" || agent == "voicefr" { config.agents[0].speak(.french) }
+        if agent == "voiceone" { config.agents = [config.agents[0]] }
         if agent == "mac" { config.guests = .standard }
         if agent == "general" { config.sounds = SoundSettings(volume: 0.7, off: [.done]) }
         if agent == "update" {

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Everything you can say that Lair acts on itself: the page in Settings and docs/voice.md are both written from this
 /// list, and the tests check that each sentence does what it says here.
 public struct VoiceGuide: Sendable {
@@ -23,14 +25,22 @@ public struct VoiceGuide: Sendable {
     }
 
     public let sections: [Section]
+    /// What there would be to say with more agents.
+    public let missing: String?
 
-    /// `name` is the agent you're talking to and `other` another one, so the examples can be said as they are.
-    public init(language: Language, name: String, other: String) {
+    /// The examples use the first two of `agents`, so they can be said as they are. With fewer than two there is nobody to
+    /// switch to or pass work on to: those sections are left out, and `missing` says why.
+    public init(language: Language, agents: [String]) {
+        var names: [String] = []
+        for name in agents.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+        where !name.isEmpty && !names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { names.append(name) }
+        let pair = names.count > 1 ? (names[0], names[1]) : nil
+        missing = pair == nil ? "With a second agent, you can also switch between them and pass work on by voice." : nil
         func entry(_ does: String, _ action: Action, _ english: [String], _ french: [String]) -> Entry? {
             let sentences = language == .french ? french : english
             return sentences.isEmpty ? nil : Entry(does: does, sentences: sentences, action: action)
         }
-        sections = [
+        let between = pair.map { name, other in [
             Section(title: "Switch agents", entries: [
                 entry("Talks to \(other), and calls it if needed", .talk,
                       ["\(other), how are you?", "Hey \(other), check the backups"],
@@ -45,6 +55,8 @@ public struct VoiceGuide: Sendable {
                       ["Demande à \(other) de vérifier", "Dis à \(other) de lancer les tests",
                        "\(name), demande à \(other) son avis"]),
             ].compactMap(\.self)),
+        ] } ?? []
+        sections = between + [
             Section(title: "When an agent needs your OK", entries: [
                 entry("Allows it once", .answer(.allowOnce), ["Yes", "Sure", "Go ahead", "Do it"], ["Oui", "D'accord", "Vas-y"]),
                 entry("Allows everything until the agent's turn ends", .allowAll,
@@ -99,7 +111,7 @@ public struct VoiceGuide: Sendable {
             + "set in Settings › Agents. Names and passing work on work in both.\n"
         for (language, title) in [(Language.english, "English"), (.french, "Français")] {
             text += "\n## \(title)\n"
-            for section in VoiceGuide(language: language, name: "Nova", other: "Echo").sections {
+            for section in VoiceGuide(language: language, agents: ["Nova", "Echo"]).sections {
                 text += "\n### \(section.title)\n\n" + (section.note.map { $0 + "\n\n" } ?? "") + "| Say | What happens |\n|---|---|\n"
                 for entry in section.entries {
                     text += "| \(entry.sentences.map { "“\($0)”" }.joined(separator: "<br>")) | \(entry.does) |\n"
