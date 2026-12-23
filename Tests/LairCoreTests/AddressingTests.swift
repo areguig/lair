@@ -18,6 +18,8 @@ struct AddressingTests {
     @Test func needsTheNameAloneAndSomethingAfterIt() {
         #expect(Addressing.split("Echoes fade in big rooms", names: names) == nil)
         #expect(Addressing.split("Echo.", names: names) == nil)
+        #expect(Addressing.split("Echo's idea is better", names: names) == nil)
+        #expect(Addressing.split("Echo\u{2019}s idea is better", names: names) == nil)
         #expect(Addressing.split("Ask Echo about it", names: names) == nil)
     }
 
@@ -41,5 +43,65 @@ struct AddressingTests {
         #expect(Addressing.split("Cloud storage is cheap", names: ["Claude"]) == nil)
         #expect(Addressing.split("saige, check it", names: ["Sage"]) == nil)
     }
-}
 
+    // Heard on 2026-12-23, when every one of these went to the agent in focus instead.
+    @Test func hearsANameWrittenAsOneWordInTwo() {
+        #expect(Addressing.split("Open code, how are you?", names: ["Claude", "opencode"])?.name == "opencode")
+        #expect(Addressing.split("Uh Open Code, how are you?", names: ["opencode"])?.rest == "how are you?")
+        #expect(Addressing.split("open-code how are you?", names: ["opencode"])?.rest == "how are you?")
+    }
+
+    @Test func hearsANameWrittenAsTwoWordsInOne() {
+        #expect(Addressing.split("OpenCode, how are you?", names: ["Open Code"])?.rest == "how are you?")
+    }
+
+    @Test func hearsANameSpelledLetterByLetter() {
+        #expect(Addressing.split("B B X, wake up.", names: ["BBX"])?.rest == "wake up.")
+        #expect(Addressing.split("B.B.X. Wake up.", names: ["BBX"])?.rest == "Wake up.")
+        #expect(Addressing.split("BBX, wake up.", names: ["BBX"])?.rest == "wake up.")
+    }
+
+    @Test func hearsASoundAlikeInTwoWords() {
+        #expect(Addressing.split("Lay Na. How was everything?", names: ["Lena"])?.name == "Lena")
+    }
+
+    @Test func aSoundAlikeInTwoWordsNeedsTwoCapitalsAndAPause() {
+        #expect(Addressing.split("Cool it, and restart", names: ["Claude"]) == nil)
+        #expect(Addressing.split("Lay na longer works there", names: ["Lena"]) == nil)
+        #expect(Addressing.split("Lay Na longer works there", names: ["Lena"]) == nil)
+    }
+
+    @Test func piecesMustSpellTheWholeName() {
+        #expect(Addressing.split("Open codes are listed below", names: ["opencode"]) == nil)
+        #expect(Addressing.split("Open, code is ready", names: ["opencode"]) == nil)
+        #expect(Addressing.split("Open the code", names: ["opencode"]) == nil)
+        #expect(Addressing.split("Open code.", names: ["opencode"]) == nil)
+    }
+
+    @Test func skipsWhatPeopleSayBeforeAName() {
+        for start in ["Uh ", "Uh, ", "Um, so ", "Well, ", "So ", "Hey, ", "Okay so ", "Euh, ", "Bon alors "] {
+            #expect(Addressing.split(start + "Echo, check the backups.", names: names)?.rest == "check the backups.")
+        }
+        #expect(Addressing.split("Sometimes Echo, check it", names: names) == nil)
+        #expect(Addressing.split("Uh.", names: names) == nil)
+    }
+
+    @Test func anAgentNamedLikeAFillerIsStillAnAgent() {
+        let names = ["Ben", "Echo"]
+        #expect(Addressing.split("Ben, run the tests", names: names)?.name == "Ben")
+        #expect(Addressing.split("Uh, Ben, run the tests", names: names)?.name == "Ben")
+        #expect(Addressing.split("Bon, Echo, run the tests", names: names)?.name == "Echo")
+        #expect(Addressing.split("Ben, Echo, run the tests", names: ["Echo"])?.name == "Echo")
+    }
+
+    /// The name that covers the most of what you said wins, however it's cut.
+    @Test func aShorterNameNeverTakesALongerOne() {
+        for names in [["Open", "OpenCode"], ["OpenCode", "Open"]] {
+            #expect(Addressing.split("Open, run the tests", names: names)?.name == "Open")
+            let found = Addressing.split("Open code, run the tests", names: names)
+            #expect(found?.name == "OpenCode" && found?.rest == "run the tests")
+            #expect(Addressing.split("OpenCode, run the tests", names: names)?.name == "OpenCode")
+            #expect(Addressing.split("Open the file", names: names)?.name == "Open")
+        }
+    }
+}
