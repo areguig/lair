@@ -257,6 +257,12 @@ import SwiftUI
         }
     }
 
+    /// "003.0.png": in order in a folder, and the whole time, so 3.01 and 3.04 don't share a file.
+    static func frameName(_ time: Double) -> String {
+        let digits = "\(time)"
+        return String(repeating: "0", count: max(0, 3 - digits.prefix { $0 != "." }.count)) + digits + ".png"
+    }
+
     static func check(_ times: [Double], length: Double) throws {
         let late = times.filter { $0 > length }
         if !late.isEmpty { throw FrameError.pastTheEnd(late, length: length) }
@@ -276,7 +282,7 @@ import SwiftUI
             guard let image = render(script, at: time),
                   let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
             else { throw FrameError.notDrawn(time) }
-            try png.write(to: folder.appending(path: String(format: "%05.1f.png", time)))
+            try png.write(to: folder.appending(path: frameName(time)))
         }
     }
 

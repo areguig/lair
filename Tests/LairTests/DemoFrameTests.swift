@@ -16,4 +16,10 @@ import Testing
         try Demo.check([0, 60, 118], length: 118)
         #expect(throws: Demo.FrameError.pastTheEnd([118.5, 200], length: 118)) { try Demo.check([3, 118.5, 200], length: 118) }
     }
+
+    @Test func everyTimeHasItsOwnFile() {
+        #expect([3, 12.5, 118].map(Demo.frameName) == ["003.0.png", "012.5.png", "118.0.png"])
+        #expect(Demo.frameName(3.01) == "003.01.png")
+        #expect(Set([3, 3.01, 3.04, 3.049, 30.1].map(Demo.frameName)).count == 5)
+    }
 }
