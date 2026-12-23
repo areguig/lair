@@ -177,4 +177,37 @@ private final class ScriptedSession: AgentSession {
         }
         #expect(session.answers.count == 1)
     }
+
+    /// However you word it, you stay with the agent you're talking to when it can ask by itself.
+    @Test func askingStaysWithTheOneYoureTalkingTo() {
+        let link = ColleagueLink()
+        link.url = URL(string: "http://127.0.0.1:1/mcp")
+        room.colleagueLink = link
+        _ = link.access(for: "atlas")
+        for words in ["Ask Iris how she is", "Atlas, ask Iris how she is", "Tu peux demander à Iris comment elle va"] {
+            #expect(!room.pass(words, from: atlas, speech: 0, start: Room.clock.now), "\(words)")
+        }
+        #expect(room.focusedID == "atlas" && iris.lines.isEmpty)
+        // Sage isn't on a call yet: it's given the tool when it is, so it asks too.
+        #expect(!room.pass("Sage, ask Iris how she is", from: atlas, speech: 0, start: Room.clock.now))
+    }
+
+    enum Reason: CaseIterable { case noTool, hermes, turnedOff, notAskable }
+
+    @Test(.timeLimit(.minutes(1)), arguments: Reason.allCases) func anAgentThatCantAskHandsYouOver(_ reason: Reason) async {
+        let link = ColleagueLink()
+        link.url = URL(string: "http://127.0.0.1:1/mcp")
+        room.colleagueLink = link
+        if reason != .noTool { _ = link.access(for: "atlas") }
+        if reason == .hermes { atlas.agent.kind = .hermes }
+        if reason == .turnedOff { room.agentsAskEachOther = false }
+        if reason == .notAskable { iris.agent.askable = false }
+        let session = ScriptedSession(Self.quick)
+        room.connect(iris, to: session)
+        #expect(room.pass("Ask Iris how she is", from: atlas, speech: 0, start: Room.clock.now))
+        #expect(room.focusedID == "iris")
+        await wait { !session.prompts.isEmpty }
+        await iris.turn?.value
+        #expect(iris.lines.contains { $0.role == .you && $0.text == "Ask Iris how she is" })
+    }
 }

@@ -48,10 +48,11 @@ public struct VoiceGuide: Sendable {
                       ["\(other), comment ça va ?", "Bon, \(other), vérifie les sauvegardes"]),
             ].compactMap(\.self)),
             Section(title: "Pass work on", note: !canAsk ? nil : """
-                Or say it your way, anywhere in a sentence, such as “… and check with \(other)”: the agent you're talking to asks \
-                \(other) and tells you the answer. Settings › General turns that off.
+                Or say it your way, such as “… and check with \(other)”. You stay with the agent you're talking to. If it can't ask, \
+                like Hermes agents, \(other) answers you instead. Settings › General turns asking off.
                 """, entries: [
-                entry("\(other) answers you, knowing your last exchange", .passOn,
+                entry(canAsk ? "The agent you're talking to asks \(other) and tells you the answer"
+                        : "\(other) answers you, knowing your last exchange", .passOn,
                       ["Ask \(other) to check it", "Tell \(other) to run the tests", "\(name), ask \(other) what it thinks"],
                       ["Demande à \(other) de vérifier", "Dis à \(other) de lancer les tests",
                        "\(name), demande à \(other) son avis"]),

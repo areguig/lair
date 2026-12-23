@@ -16,11 +16,11 @@ An agent understands these in its own language, set in Settings › Agents. Name
 
 ### Pass work on
 
-Or say it your way, anywhere in a sentence, such as “… and check with Echo”: the agent you're talking to asks Echo and tells you the answer. Settings › General turns that off.
+Or say it your way, such as “… and check with Echo”. You stay with the agent you're talking to. If it can't ask, like Hermes agents, Echo answers you instead. Settings › General turns asking off.
 
 | Say | What happens |
 |---|---|
-| “Ask Echo to check it”<br>“Tell Echo to run the tests”<br>“Nova, ask Echo what it thinks” | Echo answers you, knowing your last exchange |
+| “Ask Echo to check it”<br>“Tell Echo to run the tests”<br>“Nova, ask Echo what it thinks” | The agent you're talking to asks Echo and tells you the answer |
 
 ### When an agent needs your OK
 
@@ -71,11 +71,11 @@ For this call. Settings › Agents has the usual length.
 
 ### Pass work on
 
-Or say it your way, anywhere in a sentence, such as “… and check with Echo”: the agent you're talking to asks Echo and tells you the answer. Settings › General turns that off.
+Or say it your way, such as “… and check with Echo”. You stay with the agent you're talking to. If it can't ask, like Hermes agents, Echo answers you instead. Settings › General turns asking off.
 
 | Say | What happens |
 |---|---|
-| “Demande à Echo de vérifier”<br>“Dis à Echo de lancer les tests”<br>“Nova, demande à Echo son avis” | Echo answers you, knowing your last exchange |
+| “Demande à Echo de vérifier”<br>“Dis à Echo de lancer les tests”<br>“Nova, demande à Echo son avis” | The agent you're talking to asks Echo and tells you the answer |
 
 ### When an agent needs your OK
 

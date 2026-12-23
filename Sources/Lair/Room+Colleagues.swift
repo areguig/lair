@@ -10,6 +10,12 @@ extension Room {
         return calls.filter { !$0.guest && $0 !== call && $0.agent.askable != false && !$0.agent.name.isEmpty }
     }
 
+    /// Whether `call` can put a question to `target` itself, or could once called.
+    func canAsk(_ target: Call, from call: Call) -> Bool {
+        guard let colleagueLink, call.agent.kind == .acp, colleagues(of: call).contains(where: { $0 === target }) else { return false }
+        return call.inCall ? colleagueLink.hasAccess(call.id) : colleagueLink.url != nil
+    }
+
     /// One agent's question to another, asked because you said so. What comes back is for the asking agent to read:
     /// the answer, or why there is none. After `patience` the answer is delivered as a turn of its own instead,
     /// before the asking agent gives up on the tool.

@@ -5,7 +5,8 @@ import os
 
 /// Runs the server behind `ask_agent` while Lair is open, and knows which call each token belongs to.
 @MainActor final class ColleagueLink {
-    private var url: URL?
+    /// Where the server answers, once it runs.
+    var url: URL?
     private var callIDs: [String: String] = [:]
     private var server: Task<Void, Never>?
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "agent")
@@ -45,6 +46,8 @@ import os
         callIDs[token] = callID
         return .init(name: ColleagueServer.name, url: url, headers: ["Authorization": "Bearer \(token)"])
     }
+
+    func hasAccess(_ callID: String) -> Bool { callIDs.values.contains(callID) }
 
     func revoke(_ callID: String) {
         callIDs = callIDs.filter { $0.value != callID }

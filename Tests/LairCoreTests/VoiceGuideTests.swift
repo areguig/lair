@@ -59,6 +59,7 @@ struct VoiceGuideTests {
     @Test func askingEachOtherIsOnlyMentionedWhenItIsOn() {
         #expect(VoiceGuide(language: .english, agents: ["Nova", "Echo"]).sections[1].note?.contains("Echo") == true)
         #expect(VoiceGuide(language: .english, agents: ["Nova", "Echo"], canAsk: false).sections[1].note == nil)
+        #expect(VoiceGuide(language: .english, agents: ["Nova", "Echo"], canAsk: false).sections[1].entries[0].does.hasPrefix("Echo answers you"))
     }
 
     @Test func theDocsPageMatchesTheList() throws {

@@ -50,11 +50,12 @@ extension Room {
     }
 
     /// "Ask Echo to check it", or "Nova, ask Claude what it thinks": the target answers, with the source's latest
-    /// exchange as context, and the source hears what it said on its next turn. Returns whether `text` was one.
+    /// exchange as context, and the source hears what it said on its next turn. Only when the source can't ask by itself:
+    /// otherwise you stay with it, however you word it. Returns whether `text` was passed on.
     func pass(_ text: String, from heard: Call, speech: Int, start: ContinuousClock.Instant) -> Bool {
         guard let relay = Relay.parse(text, names: calls.filter { !$0.guest }.map(\.agent.name)),
               let source = relay.source.map(call(named:)) ?? heard, let target = call(named: relay.target),
-              source !== target
+              source !== target, !canAsk(target, from: source)
         else { return false }
         if heard.state == .thinking { heard.state = .ready }
         let asked = source.lines.last { $0.role == .you }?.text
