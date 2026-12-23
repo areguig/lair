@@ -45,13 +45,22 @@ public final class PocketServer: Sendable {
     /// The first start downloads the model, so this is generous.
     private let timeout: Duration
     private let client: PocketClient
+    private let binary: URL?
+    private let pidFile: URL
     private let state = Mutex(State())
 
-    public init(model: String, defaultVoice: String, timeout: Duration = .seconds(600)) {
+    public convenience init(model: String, defaultVoice: String) {
+        self.init(model: model, defaultVoice: defaultVoice, timeout: .seconds(600), app: Bundle.main.bundleURL,
+                  environment: ProcessInfo.processInfo.environment, home: Self.home)
+    }
+
+    init(model: String, defaultVoice: String, timeout: Duration, app: URL, environment: [String: String], home: URL) {
         self.model = model
         self.defaultVoice = defaultVoice
         self.timeout = timeout
         client = PocketClient()
+        binary = Self.binary(app: app, environment: environment)
+        pidFile = Self.pidFile(model: model, in: Self.pidFolder(for: binary, app: app, home: home))
     }
 
     /// Where the engine answers; starts it (and waits for the model) when it isn't running.
@@ -74,10 +83,18 @@ public final class PocketServer: Sendable {
             return state.running?.process
         }
         process?.terminate()
-        try? FileManager.default.removeItem(at: Self.pidFile(model: model))
+        try? FileManager.default.removeItem(at: pidFile)
     }
 
     // MARK: Leftovers
+
+    /// An engine that isn't the app's own, such as the demo's, keeps its record apart: sharing it would make the app
+    /// forget an engine it left running.
+    static func pidFolder(for binary: URL?, app: URL, home: URL) -> URL {
+        guard let binary, !binary.path.hasPrefix(app.path + "/") else { return home }
+        return FileManager.default.temporaryDirectory
+            .appending(path: "lair-pocket/\(binary.path.replacing("/", with: "_"))", directoryHint: .isDirectory)
+    }
 
     /// Remembers the child's pid, so the next launch can end an engine a crash or force-quit left running.
     static func pidFile(model: String, in home: URL = home) -> URL {
@@ -109,9 +126,8 @@ public final class PocketServer: Sendable {
 
     /// Ends the engine a previous Lair left behind, then forgets it.
     private func stopLeftover(binary: URL) {
-        let file = Self.pidFile(model: model)
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard let pid = Self.readPid(from: file),
+        defer { try? FileManager.default.removeItem(at: pidFile) }
+        guard let pid = Self.readPid(from: pidFile),
               Self.shouldStop(pid: pid, pathOfPid: Self.executablePath(of:), expectedBinary: binary) else { return }
         Self.log.info("Stopping a voice engine left running (pid \(pid))")
         kill(pid, SIGTERM)
@@ -151,9 +167,7 @@ public final class PocketServer: Sendable {
 
     private func launch() async throws -> URL {
         defer { state.withLock { $0.starting = nil } }
-        guard let binary = Self.binary(app: Bundle.main.bundleURL, environment: ProcessInfo.processInfo.environment) else {
-            throw Failure.binaryMissing
-        }
+        guard let binary else { throw Failure.binaryMissing }
         stopLeftover(binary: binary)
         let port = try Self.freePort()
         let url = URL(string: "http://127.0.0.1:\(port)")!
@@ -176,10 +190,10 @@ public final class PocketServer: Sendable {
                 defer { if state.running?.process === process { state.running = nil } }
                 return state.running?.process === process
             }
-            if ours { try? FileManager.default.removeItem(at: Self.pidFile(model: model)) }
+            if ours { try? FileManager.default.removeItem(at: pidFile) }
         }
         try process.run()
-        try? Self.write(pid: process.processIdentifier, to: Self.pidFile(model: model))
+        try? Self.write(pid: process.processIdentifier, to: pidFile)
         // Registered before waiting, so a quit during the model download still stops it.
         let stopped = state.withLock { state -> Bool in
             if !state.stopped { state.running = Running(process: process, url: url) }

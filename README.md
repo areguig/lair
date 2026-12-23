@@ -14,6 +14,11 @@ Free and open source. All speech runs on your Mac.
 </div>
 
 <p align="center">
+  <a href="https://lair.hacklee.dev/#demo"><img src="site/img/demo-loop.webp" width="100%" alt="Talking to three agents in a row from the notch, in English and French, switching by saying a name"></a><br>
+  <a href="https://lair.hacklee.dev/#demo">Watch the full demo, with sound</a>
+</p>
+
+<p align="center">
   <img src="site/img/reply-dark.jpg" width="32%" alt="Lair's panel: an agent has answered out loud and Lair is listening for the reply">
   <img src="site/img/approval-dark.jpg" width="32%" alt="An agent needs your OK to run a command, with Deny, Always allow and Allow buttons">
   <img src="site/img/keyboard-dark.jpg" width="32%" alt="The same conversation, continued at the keyboard in the agent's own CLI">
