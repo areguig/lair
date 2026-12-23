@@ -43,7 +43,10 @@ extension Room {
         let before = target.lines.count
         let outcome = Outcome()
         target.turn = Task {
-            await converse(in: target, prompt: VoicePrompt.asked(question, by: source.agent.name, language: target.agent.spokenLanguage),
+            await converse(in: target, prompt: VoicePrompt.asked(question, by: source.agent.name,
+                                                                       // A Hermes agent may be on another machine.
+                                                                       folder: target.agent.kind == .acp ? source.agent.directory : nil,
+                                                                       language: target.agent.spokenLanguage),
                            speech: 0, start: Self.clock.now,
                            shown: .init(role: .info, text: phrase(.askedBy(agent: source.agent.name, question: question), in: target)),
                            typed: true)

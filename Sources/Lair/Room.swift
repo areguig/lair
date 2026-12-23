@@ -316,8 +316,9 @@ import os
         let agent = call.agent
         return VoicePrompt.forCall(name: agent.name, soul: Souls.standard.soul(for: agent.id),
                             others: calls.filter { !$0.guest }.map(\.agent.name).filter { $0 != agent.name },
-                            askable: canAsk ? colleagues(of: call).map(\.agent.name) : [],
+                            askable: canAsk ? colleagues(of: call).map { ($0.agent.name, $0.agent.directory) } : [],
                             answers: agent.answers ?? .normal, language: agent.spokenLanguage)
+            + VoicePrompt.start(agent.spokenLanguage)
     }
 
     func hangUp(_ call: Call) {

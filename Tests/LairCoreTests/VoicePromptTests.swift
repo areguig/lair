@@ -76,9 +76,18 @@ import Testing
 
     @Test func onlyAnAgentWithTheToolIsToldAboutIt() {
         for language in [Language.english, .french] {
-            let with = VoicePrompt.forCall(name: "Nova", soul: nil, others: ["Echo", "Sage"], askable: ["Echo"], language: language)
+            let with = VoicePrompt.forCall(name: "Nova", soul: nil, others: ["Echo", "Sage"], askable: [("Echo", "~/code/shop"), ("Sage", nil)],
+                                           language: language)
+            #expect(with.contains("Echo (~/code/shop), Sage."))
             #expect(with.contains("ask_agent") && with.contains("Echo, Sage"))
             #expect(!VoicePrompt.forCall(name: "Nova", soul: nil, others: ["Echo"], language: language).contains("ask_agent"))
+        }
+    }
+
+    @Test func aQuestionFromAnotherAgentSaysWhereItWorks() {
+        for language in [Language.english, .french] {
+            #expect(VoicePrompt.asked("Fine?", by: "Nova", folder: "~/code/shop", language: language).contains("~/code/shop"))
+            #expect(!VoicePrompt.asked("Fine?", by: "Nova", language: language).contains("nil"))
         }
     }
 }
