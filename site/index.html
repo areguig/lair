@@ -53,6 +53,8 @@ img { max-width: 100%; height: auto; display: block; }
 .top .wrap { display: flex; align-items: center; gap: 18px; height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 650 18px var(--round); text-decoration: none; }
 .brand img { width: 28px; height: 28px; border-radius: 7px; }
+.hacklee { margin-left: -6px; background: #ffb547; color: #0b0c0e; font: 700 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; padding: 1px 8px; text-decoration: none; }
+.hacklee:hover { background: #ffc76e; }
 .top nav { margin-left: auto; display: flex; align-items: center; gap: 24px; font-size: 15px; }
 .top nav a { text-decoration: none; color: var(--dim); transition: color .2s ease; }
 .top nav a:hover { color: var(--text); }
@@ -357,6 +359,7 @@ footer a { color: var(--dim); }
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#"><img src="img/icon-256.png" alt="" width="28" height="28">Lair</a>
+    <a class="hacklee" href="https://hacklee.dev/" title="More tools by hacklee">hacklee</a>
     <nav>
       <a class="opt" href="#agents">Agents</a>
       <a class="opt" href="#talk">Talk</a>
@@ -689,7 +692,7 @@ open ~/Applications/Lair.app</pre>
 <footer>
   <div class="wrap">
     <span>Lair · MIT licence · built on FluidAudio, Parakeet, Pocket TTS, the Agent Client Protocol and MCP</span>
-    <a href="https://github.com/areguig/lair">github.com/areguig/lair</a>
+    <span><a href="https://github.com/areguig/lair">github.com/areguig/lair</a> · <a href="https://hacklee.dev/">More tools on hacklee.dev</a></span>
   </div>
 </footer>
 
