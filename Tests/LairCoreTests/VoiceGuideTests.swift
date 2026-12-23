@@ -56,6 +56,11 @@ struct VoiceGuideTests {
         #expect(guide.sections[1].entries[0].sentences.contains("Nova, ask Sage what it thinks"))
     }
 
+    @Test func askingEachOtherIsOnlyMentionedWhenItIsOn() {
+        #expect(VoiceGuide(language: .english, agents: ["Nova", "Echo"]).sections[1].note?.contains("Echo") == true)
+        #expect(VoiceGuide(language: .english, agents: ["Nova", "Echo"], canAsk: false).sections[1].note == nil)
+    }
+
     @Test func theDocsPageMatchesTheList() throws {
         let page = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../docs/voice.md").standardized
         #expect(try String(contentsOf: page, encoding: .utf8) == VoiceGuide.markdown,

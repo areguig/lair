@@ -41,7 +41,7 @@ struct SettingsView: View {
             AgentsSettings(store: store, room: room, registry: registry, selection: selectedAgent)
                 .tabItem { Label("Agents", systemImage: "person.2") }
                 .tag(Tab.agents)
-            VoiceGuideView(agents: store.config.enabledAgents)
+            VoiceGuideView(agents: store.config.enabledAgents, canAsk: store.config.agentsAskEachOther != false)
                 .tabItem { Label("What you can say", systemImage: "text.bubble") }
                 .tag(Tab.voice)
             GuestSettingsView(store: store, link: link)
