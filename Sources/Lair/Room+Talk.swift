@@ -57,19 +57,29 @@ extension Room {
         }
     }
 
-    private func hearAnswer(in call: Call, from samples: [Float]) async {
-        let heard = (try? await voice.transcribe(samples)) ?? ""
-        guard call.pendingApproval != nil else { return }
+    private func transcribeAnswer(_ samples: [Float]) async throws -> String {
+        if let transcriber { return try await transcriber(samples) }
+        return try await voice.transcribe(samples)
+    }
+
+    func hearAnswer(in call: Call, from samples: [Float]) async {
+        guard let request = call.pendingApproval else { return }
+        let turnID = call.turnID
+        // A click can settle it meanwhile and bring up the next one, which these words weren't for.
+        func stillAsking() -> Bool { call.pendingApproval?.id == request.id && call.turnID == turnID }
+        let heard = (try? await transcribeAnswer(samples)) ?? ""
+        guard stillAsking() else { return }
         if SpokenAnswer.allowsAll(heard, language: call.agent.spokenLanguage) {
             allowAll(call)
         } else if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
             answer(call, decision: decision)
         } else {
             if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
-            _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: call.pendingApproval?.canAlwaysAllow == true), in: call), in: call)
+            _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call), in: call)
+            guard stillAsking() else { return }
             call.state = .waiting
             await speaker?.waitUntilDone()
-            if call.pendingApproval != nil { listenForAnswer(in: call) }
+            if stillAsking() { listenForAnswer(in: call) }
         }
     }
 

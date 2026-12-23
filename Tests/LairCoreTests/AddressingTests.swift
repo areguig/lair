@@ -85,4 +85,23 @@ struct AddressingTests {
         #expect(Addressing.split("Sometimes Echo, check it", names: names) == nil)
         #expect(Addressing.split("Uh.", names: names) == nil)
     }
+
+    @Test func anAgentNamedLikeAFillerIsStillAnAgent() {
+        let names = ["Ben", "Echo"]
+        #expect(Addressing.split("Ben, run the tests", names: names)?.name == "Ben")
+        #expect(Addressing.split("Uh, Ben, run the tests", names: names)?.name == "Ben")
+        #expect(Addressing.split("Bon, Echo, run the tests", names: names)?.name == "Echo")
+        #expect(Addressing.split("Ben, Echo, run the tests", names: ["Echo"])?.name == "Echo")
+    }
+
+    /// The name that covers the most of what you said wins, however it's cut.
+    @Test func aShorterNameNeverTakesALongerOne() {
+        for names in [["Open", "OpenCode"], ["OpenCode", "Open"]] {
+            #expect(Addressing.split("Open, run the tests", names: names)?.name == "Open")
+            let found = Addressing.split("Open code, run the tests", names: names)
+            #expect(found?.name == "OpenCode" && found?.rest == "run the tests")
+            #expect(Addressing.split("OpenCode, run the tests", names: names)?.name == "OpenCode")
+            #expect(Addressing.split("Open the file", names: names)?.name == "Open")
+        }
+    }
 }

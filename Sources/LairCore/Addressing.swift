@@ -3,7 +3,7 @@ import Foundation
 /// Finds who a sentence is for when it opens with an agent's name: "Echo, check the backups".
 public enum Addressing {
     public static func split(_ text: String, names: [String]) -> (name: String, rest: String)? {
-        guard let (name, rest) = leadingName(in: withoutGreeting(text), names: names), !rest.isEmpty else { return nil }
+        guard let (name, rest) = leadingName(in: withoutGreeting(text, names: names), names: names), !rest.isEmpty else { return nil }
         return (name, String(rest))
     }
 
@@ -11,12 +11,14 @@ public enum Addressing {
     private static let openers: Set<String> = ["hey", "ok", "okay", "uh", "um", "hmm", "oh", "so", "well", "just",
                                                "euh", "hum", "bon", "ben", "alors", "donc"]
 
-    static func withoutGreeting(_ text: String) -> Substring {
+    /// An agent may be called Ben: a word that is one of `names` is never skipped.
+    static func withoutGreeting(_ text: String, names: [String]) -> Substring {
         var trimmed = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
         while true {
             let word = trimmed.prefix { $0.isLetter }
             let rest = trimmed.dropFirst(word.count).drop { !$0.isLetter && !$0.isNumber }
-            guard openers.contains(word.lowercased()), !rest.isEmpty else { return trimmed }
+            guard openers.contains(word.lowercased()), !rest.isEmpty, spelledName(in: trimmed, names: names) == nil
+            else { return trimmed }
             trimmed = rest
         }
     }
@@ -25,16 +27,7 @@ public enum Addressing {
     /// `midSentence`: after "ask", where a capitalized word is a name even without a comma after it.
     static func leadingName(in text: Substring, names: [String], midSentence: Bool = false)
         -> (name: String, rest: Substring)? {
-        // Longest first, so "Claude Code, …" isn't taken for "Claude" with "Code, …" left over.
-        for name in names.filter({ !$0.isEmpty }).sorted(by: { $0.count > $1.count })
-        where text.lowercased().hasPrefix(name.lowercased()) {
-            let after = text.dropFirst(name.count)
-            // The name must stand alone: "Echoes fade…" is not addressed to Echo.
-            // Nor is "Echo's idea is better".
-            if goesOn(after) { continue }
-            return (name, after.drop { !$0.isLetter && !$0.isNumber })
-        }
-        if let pieces = nameInPieces(in: text, names: names) { return pieces }
+        if let spelled = spelledName(in: text, names: names) { return spelled }
         // Speech recognition spells a name the way it sounds: "Saige" for Sage, "Cloud" for Claude.
         // Only a capitalized word counts, and at the start only before a pause: "Cloudy today" isn't Claude.
         let word = text.prefix { $0.isLetter }
@@ -52,6 +45,20 @@ public enum Addressing {
               let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word + second) })
         else { return nil }
         return (name, end.drop { !$0.isLetter && !$0.isNumber })
+    }
+
+    /// A name written as it is, or with its letters cut in other places. The one that covers the most of the text wins,
+    /// so neither "Claude Code, …" nor "Open code, …" is taken for Claude or Open with "code, …" left over.
+    private static func spelledName(in text: Substring, names: [String]) -> (name: String, rest: Substring)? {
+        let literal = names.filter { !$0.isEmpty }.sorted { $0.count > $1.count }.lazy
+            .filter { text.lowercased().hasPrefix($0.lowercased()) }
+            .map { (name: $0, after: text.dropFirst($0.count)) }
+            // The name must stand alone: neither "Echoes fade…" nor "Echo's idea is better" is addressed to Echo.
+            .first { !goesOn($0.after) }
+            .map { (name: $0.name, rest: $0.after.drop { !$0.isLetter && !$0.isNumber }) }
+        guard let pieces = nameInPieces(in: text, names: names) else { return literal }
+        guard let literal else { return pieces }
+        return pieces.rest.count < literal.rest.count ? pieces : literal
     }
 
     /// The word before `text` isn't finished: "Echo" in "Echoes" or "Echo's".

@@ -47,6 +47,14 @@ struct RelayTests {
         #expect(Relay.parse("Ask open source people about it", names: names) == nil)
     }
 
+    @Test func passesOnToAndFromAnAgentNamedLikeAFiller() {
+        let names = ["Ben", "Echo"]
+        #expect(Relay.parse("Ask Ben to run the tests", names: names)?.target == "Ben")
+        #expect(Relay.parse("Echo, just ask Ben to run the tests", names: names)?.target == "Ben")
+        #expect(Relay.parse("Ben, ask Echo to run the tests", names: names)?.source == "Ben")
+        #expect(Relay.parse("Ask open code to run the tests", names: ["Open", "OpenCode", "Echo"])?.target == "OpenCode")
+    }
+
     @Test func passesOnInFrench() {
         #expect(Relay.parse("Demande à Echo ce qu'il en pense.", names: names)?.target == "Echo")
         #expect(Relay.parse("Nova, demande à Claude de vérifier.", names: names)

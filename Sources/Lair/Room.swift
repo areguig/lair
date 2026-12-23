@@ -55,6 +55,8 @@ import os
     @ObservationIgnored var keyboardTerminal: KeyboardHandoff.Terminal
 
     @ObservationIgnored let voice = VoiceModels()
+    /// Writes down a spoken yes or no in place of `voice`, so tests can hold it.
+    @ObservationIgnored var transcriber: (([Float]) async throws -> String)?
     @ObservationIgnored let microphone = Microphone()
     @ObservationIgnored private(set) var speaker: Speaker?
     /// Drives the orb instead of the live microphone and speaker, for the demo video.
