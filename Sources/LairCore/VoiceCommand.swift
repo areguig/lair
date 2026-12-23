@@ -29,6 +29,12 @@ public enum VoiceCommand: Equatable, Sendable {
         return modelSwitch(words, vocabulary)
     }
 
+    /// The fixed phrases of a language, by `key`.
+    static func phrases(in language: Language) -> [String: VoiceCommand] { vocabulary(for: language).phrases }
+
+    /// How a sentence is looked up: lowercase words, without accents, apostrophes or punctuation.
+    static func key(_ sentence: String) -> String { normalize(sentence).joined(separator: " ") }
+
     private struct Vocabulary {
         let phrases: [String: VoiceCommand]
         let questionStarters: Set<String>

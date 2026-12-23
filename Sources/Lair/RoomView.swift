@@ -55,6 +55,7 @@ struct RoomView: View {
                 Divider()
             }
             Toggle("Silent mode", isOn: Binding(get: { room.silent }, set: { room.setSilent($0) }))
+            Button("What you can say…") { openSettings(.voice) }
             Button("Settings…") { openSettings(.agents) }
             Button("Connect agents on this Mac…") { openSettings(.mac) }
             Divider()

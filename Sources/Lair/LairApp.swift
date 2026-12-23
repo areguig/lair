@@ -94,6 +94,15 @@ struct LairApp: App {
             Snapshot.writeIsland(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), variant: variant)
             exit(0)
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--voice-guide"), i + 1 < CommandLine.arguments.count {
+            do {
+                try VoiceGuide.markdown.write(toFile: CommandLine.arguments[i + 1], atomically: true, encoding: .utf8)
+                exit(0)
+            } catch {
+                FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+                exit(1)
+            }
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--settings-snapshot"), i + 1 < CommandLine.arguments.count {
             let agent = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : nil
             Snapshot.writeSettings(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]), agent: agent)
@@ -400,7 +409,8 @@ struct MenuBarIcon: View {
         hermes.model = "hermes-agent"
         hermes.headers = ["X-Access-Token"]
         var config = LairConfig(agents: Demo.agents + [hermes])
-        if agent == "french" { config.agents[0].speak(.french) }
+        if agent == "french" || agent == "voicefr" { config.agents[0].speak(.french) }
+        if agent == "voiceone" { config.agents = [config.agents[0]] }
         if agent == "mac" { config.guests = .standard }
         if agent == "general" { config.sounds = SoundSettings(volume: 0.7, off: [.done]) }
         if agent == "update" {
@@ -415,7 +425,7 @@ struct MenuBarIcon: View {
         let room = Room(config: store.config)
         let link = GuestLink(room: room)
         link.status = config.guests.map { .on($0.url) } ?? .off
-        SettingsRoute.shared.tab = agent == "mac" ? .mac : agent == "general" ? .general : .agents
+        SettingsRoute.shared.tab = agent == "mac" ? .mac : agent?.hasPrefix("voice") == true ? .voice : agent == "general" ? .general : .agents
         // An agent id, or a preset name for the first demo agent that uses it.
         let selected = config.agents.first { $0.id == agent || $0.preset == agent }?.id
             ?? (agent == "french" ? config.agents.first?.id : nil)
