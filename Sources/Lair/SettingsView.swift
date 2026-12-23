@@ -34,13 +34,16 @@ struct SettingsView: View {
     var selectedAgent: String?
     @Bindable private var route = SettingsRoute.shared
 
-    enum Tab: Hashable { case agents, mac, general }
+    enum Tab: Hashable { case agents, voice, mac, general }
 
     var body: some View {
         TabView(selection: $route.tab) {
             AgentsSettings(store: store, room: room, registry: registry, selection: selectedAgent)
                 .tabItem { Label("Agents", systemImage: "person.2") }
                 .tag(Tab.agents)
+            VoiceGuideView(agents: store.config.enabledAgents)
+                .tabItem { Label("What you can say", systemImage: "text.bubble") }
+                .tag(Tab.voice)
             GuestSettingsView(store: store, link: link)
                 .tabItem { Label("On this Mac", systemImage: "laptopcomputer") }
                 .tag(Tab.mac)

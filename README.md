@@ -9,7 +9,7 @@
 Talk to Claude, Codex, Copilot and any other ACP agent by voice, from your Mac's menu bar.<br>
 Free and open source. All speech runs on your Mac.
 
-[Website](https://lair.hacklee.dev/) · [Download](https://github.com/areguig/lair/releases/latest) · [Configuration](docs/configuration.md)
+[Website](https://lair.hacklee.dev/) · [Download](https://github.com/areguig/lair/releases/latest) · [What you can say](docs/voice.md) · [Configuration](docs/configuration.md)
 
 </div>
 
