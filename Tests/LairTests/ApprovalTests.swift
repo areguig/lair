@@ -119,20 +119,39 @@ import Testing
             return heard
         }
         for id in ["a", "b", "c"] { try await room.ask(call, to: request(id)) }
-        let hearing = Task { await room.hearAnswer(in: call, from: []) }
+        let hearing = room.sendAnswer([], in: call)
         for await _ in started { break }
         room.answer(call, decision: .allowOnce)
         await wait { call.pendingApproval != nil }
         open.yield()
-        await hearing.value
+        await hearing?.value
         #expect(call.pendingApproval?.id == "b" && !call.allowingAll)
         #expect(session.answers == ["a: allowOnce"])
+    }
+
+    /// The same, when the click comes before Lair even starts on what you said.
+    @Test(arguments: [true, false]) func anAnswerOvertakenBeforeItIsReadIsDropped(sameTurn: Bool) async throws {
+        var transcribed = false
+        room.transcriber = { _ in
+            transcribed = true
+            return "Yes to all."
+        }
+        try await room.ask(call, to: request("a"))
+        let hearing = room.sendAnswer([], in: call)
+        // Nothing awaited since, so the task hasn't begun.
+        room.answer(call, decision: .deny)
+        if !sameTurn { call.turnID = UUID() }
+        // A new turn may even reuse the id.
+        call.pendingApproval = request(sameTurn ? "b" : "a")
+        await hearing?.value
+        #expect(!transcribed && !call.allowingAll && call.pendingApproval != nil)
+        #expect(session.answers == ["a: deny"])
     }
 
     @Test func aSpokenAnswerSettlesTheRequestItWasFor() async throws {
         room.transcriber = { _ in "Yes to all." }
         try await room.ask(call, to: request("a"))
-        await room.hearAnswer(in: call, from: [])
+        await room.sendAnswer([], in: call)?.value
         #expect(session.answers == ["a: allowOnce"] && call.allowingAll)
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import AgentKit
 import AgentKitACP
 import LairCore
 import LairMCP
@@ -51,7 +52,7 @@ extension Room {
         if call.question != nil {
             Task { await hearReply(in: call, from: samples) }
         } else if call.pendingApproval != nil {
-            Task { await hearAnswer(in: call, from: samples) }
+            sendAnswer(samples, in: call)
         } else {
             call.turn = Task { await reply(in: call, to: samples) }
         }
@@ -62,11 +63,16 @@ extension Room {
         return try await voice.transcribe(samples)
     }
 
-    func hearAnswer(in call: Call, from samples: [Float]) async {
-        guard let request = call.pendingApproval else { return }
+    /// Ties what you said to the request on screen now: by the time it's read, a click may have brought up the next one.
+    @discardableResult func sendAnswer(_ samples: [Float], in call: Call) -> Task<Void, Never>? {
+        guard let request = call.pendingApproval else { return nil }
         let turnID = call.turnID
-        // A click can settle it meanwhile and bring up the next one, which these words weren't for.
+        return Task { await hearAnswer(in: call, from: samples, to: request, turnID: turnID) }
+    }
+
+    private func hearAnswer(in call: Call, from samples: [Float], to request: ApprovalRequest, turnID: UUID?) async {
         func stillAsking() -> Bool { call.pendingApproval?.id == request.id && call.turnID == turnID }
+        guard stillAsking() else { return }
         let heard = (try? await transcribeAnswer(samples)) ?? ""
         guard stillAsking() else { return }
         if SpokenAnswer.allowsAll(heard, language: call.agent.spokenLanguage) {
