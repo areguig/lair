@@ -101,7 +101,7 @@ import SwiftUI
         s.wait(0.6)
         s.earcon(.needsYou)
         s.at { $0.calls[atlas].pendingApproval = request }
-        try await s.lair(atlas, .needsOK(agent: "Atlas", action: request.spoken, canAlwaysAllow: true), then: .waiting)
+        try await s.lair(atlas, .needsOK(action: request.spoken), then: .waiting)
         try await s.approve("Yes.", request, by: atlas)
         try await s.agent(atlas, says: "The pull request is open.", after: 0.7,
                           showing: "https://github.com/example/trips/pull/42")

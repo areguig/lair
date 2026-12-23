@@ -270,6 +270,13 @@ private struct AgentForm: View {
                     .pickerStyle(.segmented)
                     .accessibilityLabel("Answer length")
                     .hint("Applies from the next call. During a call, say “be brief” or “more detail”. Code and links always stay on screen.")
+                    Picker("Approvals", selection: approvals) {
+                        Text("Ask me").tag(AgentConfig.Approvals.ask)
+                        Text("Allow everything").tag(AgentConfig.Approvals.everything)
+                    }
+                    .hint(agent.approvals == .everything
+                        ? "\(agent.name) can run commands and change files without asking you. Each one still shows in the conversation."
+                        : "Say “yes to all” to stop being asked until the turn ends.")
                     ForEach(room.knownOptions[agent.id] ?? []) { option in
                         Picker(option.name, selection: chosen(option.id)) {
                             Text("Default").tag(String?.none)
@@ -316,6 +323,7 @@ private struct AgentForm: View {
             agent.model = nil
             agent.thinking = nil
             agent.options = nil
+            agent.approvals = nil
             new.apply(to: &agent)
         })
     }
@@ -323,6 +331,11 @@ private struct AgentForm: View {
     /// Normal is the default, so it is stored as nothing.
     private var answers: Binding<AgentConfig.Answers> {
         Binding(get: { agent.answers ?? .normal }, set: { agent.answers = $0 == .normal ? nil : $0 })
+    }
+
+    /// Asking is the default, so it is stored as nothing.
+    private var approvals: Binding<AgentConfig.Approvals> {
+        Binding(get: { agent.approvals ?? .ask }, set: { agent.approvals = $0 == .ask ? nil : $0 })
     }
 
     /// One of the agent's other choices, kept by option id; "Default" removes it.

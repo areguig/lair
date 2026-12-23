@@ -55,4 +55,23 @@ struct SpokenAnswerTests {
         #expect(SpokenAnswer.parse("Oui", language: .english) == nil)
         #expect(SpokenAnswer.parse("Yes", language: .french) == nil)
     }
+
+    @Test(arguments: ["Yes to all.", "Allow all", "Yes, allow everything.", "Approve them all", "Okay to all", "All of them."])
+    func hearsYesToAll(_ transcript: String) {
+        #expect(SpokenAnswer.allowsAll(transcript, language: .english))
+    }
+
+    @Test(arguments: ["Yes.", "Yes, that's all.", "No to all.", "Don't allow all of them", "Always", "All right", "Not all of them", ""])
+    func aPlainYesOrANoIsNeverYesToAll(_ transcript: String) {
+        #expect(!SpokenAnswer.allowsAll(transcript, language: .english))
+    }
+
+    @Test func hearsFrenchYesToAll() {
+        for heard in ["Oui à tout.", "Oui pour tout", "Autorise tout", "D'accord pour tout"] {
+            #expect(SpokenAnswer.allowsAll(heard, language: .french))
+        }
+        for heard in ["Oui.", "Oui, c'est tout.", "Non à tout", "N'autorise pas tout", "Pas du tout", "Toujours"] {
+            #expect(!SpokenAnswer.allowsAll(heard, language: .french))
+        }
+    }
 }

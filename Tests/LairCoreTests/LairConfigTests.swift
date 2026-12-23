@@ -148,6 +148,14 @@ struct LairConfigTests {
         #expect(try LairConfig.load(from: url).agents[0].answers == answers)
     }
 
+    @Test func approvalsAskUnlessYouChoseOtherwise() throws {
+        let old = ##"{"id":"a","name":"A","kind":"acp","voice":"anna","color":"#000000"}"##
+        var agent = try JSONDecoder().decode(AgentConfig.self, from: Data(old.utf8))
+        #expect(agent.approvals == nil)
+        agent.approvals = .everything
+        #expect(try JSONDecoder().decode(AgentConfig.self, from: JSONEncoder().encode(agent)).approvals == .everything)
+    }
+
     @Test func anOldConfigSpeaksEnglishAndIsWrittenBackWithoutALanguage() throws {
         let url = temporaryURL()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

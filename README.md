@@ -47,7 +47,7 @@ Lair updates itself: when a new version is out, **Install Lair …** appears in 
 - **Steer by voice.** "Switch to Opus", "think harder", "be brief", "go silent".
 
 **Stay in control**
-- **Approve your way.** By voice, in the panel, from the notch or a notification. Lair never approves by itself.
+- **Approve your way.** By voice, in the panel, from the notch or a notification. Say yes once, to all until the turn ends, or always. Nothing is approved unless you said so.
 - **Get news when it's ready.** When background work finishes, the agent tells you as soon as you're free.
 - **Continue at the keyboard.** One button opens the agent's own CLI on the same conversation (Claude, Codex and omp), in Terminal, iTerm2, Ghostty or herdr. Quit the CLI and you're back on voice; the agent knows what you did there.
 

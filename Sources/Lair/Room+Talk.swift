@@ -1,4 +1,5 @@
 import Foundation
+import AgentKit
 import AgentKitACP
 import LairCore
 import LairMCP
@@ -51,23 +52,40 @@ extension Room {
         if call.question != nil {
             Task { await hearReply(in: call, from: samples) }
         } else if call.pendingApproval != nil {
-            Task { await hearAnswer(in: call, from: samples) }
+            sendAnswer(samples, in: call)
         } else {
             call.turn = Task { await reply(in: call, to: samples) }
         }
     }
 
-    private func hearAnswer(in call: Call, from samples: [Float]) async {
-        let heard = (try? await voice.transcribe(samples)) ?? ""
-        guard call.pendingApproval != nil else { return }
-        if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
+    private func transcribeAnswer(_ samples: [Float]) async throws -> String {
+        if let transcriber { return try await transcriber(samples) }
+        return try await voice.transcribe(samples)
+    }
+
+    /// Ties what you said to the request on screen now: by the time it's read, a click may have brought up the next one.
+    @discardableResult func sendAnswer(_ samples: [Float], in call: Call) -> Task<Void, Never>? {
+        guard let request = call.pendingApproval else { return nil }
+        let turnID = call.turnID
+        return Task { await hearAnswer(in: call, from: samples, to: request, turnID: turnID) }
+    }
+
+    private func hearAnswer(in call: Call, from samples: [Float], to request: ApprovalRequest, turnID: UUID?) async {
+        func stillAsking() -> Bool { call.pendingApproval?.id == request.id && call.turnID == turnID }
+        guard stillAsking() else { return }
+        let heard = (try? await transcribeAnswer(samples)) ?? ""
+        guard stillAsking() else { return }
+        if SpokenAnswer.allowsAll(heard, language: call.agent.spokenLanguage) {
+            allowAll(call)
+        } else if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
             answer(call, decision: decision)
         } else {
             if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
-            _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: call.pendingApproval?.canAlwaysAllow == true), in: call), in: call)
+            _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call), in: call)
+            guard stillAsking() else { return }
             call.state = .waiting
             await speaker?.waitUntilDone()
-            if call.pendingApproval != nil { listenForAnswer(in: call) }
+            if stillAsking() { listenForAnswer(in: call) }
         }
     }
 

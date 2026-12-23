@@ -47,6 +47,7 @@ struct ApprovalCard: View {
     /// Return and Escape answer it; off where several cards or a text field share the window.
     var shortcuts = true
     let answer: (ApprovalDecision) -> Void
+    let allowAll: () -> Void
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -93,6 +94,12 @@ struct ApprovalCard: View {
             }
             .buttonStyle(.plain)
             .font(.system(.callout, design: .rounded))
+            Button("Allow all for now", action: allowAll)
+                .buttonStyle(.plain)
+                .font(.system(.caption, design: .rounded, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .help("Says yes to \(agent) until this turn ends")
         }
         .padding(14)
         .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))

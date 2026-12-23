@@ -161,7 +161,7 @@ struct RoomView: View {
                 .padding(.horizontal, 14)
             if let request = call.pendingApproval {
                 ApprovalCard(agent: call.agent.name, request: request, tint: tint,
-                             answer: { room.answer(call, decision: $0) })
+                             answer: { room.answer(call, decision: $0) }, allowAll: { room.allowAll(call) })
                     .padding(.horizontal, 14).padding(.top, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let question = call.questionText {
@@ -442,7 +442,7 @@ struct RoomView: View {
         case .thinking: return "Thinking… hold \(key) to cut in"
         case .speaking: return "Speaking · hold \(key) to cut in"
         case .waiting:
-            return call.pendingApproval?.canAlwaysAllow == true ? "Your OK? Say yes, always or no" : "Your OK? Say yes or no"
+            return call.pendingApproval?.canAlwaysAllow == true ? "Say yes, yes to all, always or no" : "Say yes, yes to all or no"
         }
     }
 

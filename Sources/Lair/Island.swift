@@ -342,6 +342,10 @@ struct IslandView: View {
                         .buttonStyle(IslandButtonStyle(fill: tint.opacity(0.3), strongFill: tint.opacity(0.6)))
                 }
                 Spacer()
+                Button("All for now") { room.allowAll(call) }
+                    .buttonStyle(IslandButtonStyle(fill: .white.opacity(0.12), strongFill: .white.opacity(0.3)))
+                    .help("Says yes to \(call.agent.name) until this turn ends")
+                    .accessibilityLabel("Allow all for now")
                 Button("Allow") { room.answer(call, decision: .allowOnce) }
                     .buttonStyle(IslandButtonStyle(fill: .white, text: .black))
             }
