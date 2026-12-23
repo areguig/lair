@@ -19,11 +19,27 @@ extension Room {
         "\(call.agent.name) is at your keyboard · quit its CLI to bring it back"
     }
 
-    /// Hangs up between turns and opens the agent's CLI on the same session; Lair stays quiet for it meanwhile.
-    func handOff(_ call: Call) {
-        guard call.state == .ready, let session = call.session else {
-            return show(hint: "\(call.agent.name) can go to the keyboard once it's done with this turn.")
-        }
+    /// Goes to the keyboard between turns; during one, once it ends, unless you press again.
+    func pressKeyboard(_ call: Call) {
+        guard call.inCall else { return }
+        if isBetweenTurns(call) { handOff(call) } else { call.keyboardNext.toggle() }
+    }
+
+    /// Listening for your reply counts: the agent is done.
+    private func isBetweenTurns(_ call: Call) -> Bool {
+        !call.awaitsYou && (call.state == .ready || answering?.callID == call.id)
+    }
+
+    /// The call became free: the hand-off you asked for during the turn.
+    func handOffIfAsked(_ call: Call) {
+        guard call.keyboardNext, call.state == .ready else { return }
+        call.keyboardNext = false
+        handOff(call)
+    }
+
+    /// Hangs up and opens the agent's CLI on the same session; Lair stays quiet for it meanwhile.
+    private func handOff(_ call: Call) {
+        guard let session = call.session else { return }
         Task {
             guard let id = await session.resumableID,
                   let command = KeyboardHandoff.command(preset: call.agent.preset, sessionID: id) else {

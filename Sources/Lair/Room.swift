@@ -248,39 +248,50 @@ import os
                 \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
                 model \(call.agent.model ?? "default", privacy: .public)
                 """)
-            call.thinkingNextCall = nil
-            call.session = session
-            call.details = nil
-            call.models = []
-            Task {
-                for await models in session.models where !models.isEmpty {
-                    call.models = models
-                    knownModels[call.id] = models
-                    knownThinking[call.id] = session.thinkingLevels
-                }
-            }
-            Task { for await details in session.details { call.details = details } }
-            Task { for await options in session.options { knownOptions[call.id] = options } }
-            Task { for await turn in session.ownTurns { hear(turn, from: call) } }
-            // After the state change that freed the call has run its course.
-            call.becameReady = { [weak self, weak call] in
-                Task { @MainActor in
-                    if let self, let call { self.playWaitingTurn(in: call) }
-                }
-            }
-            Task {
-                for await problem in session.problems {
-                    report(in: call, .init(role: .problem, text: "\(call.agent.name): \(problem)"))
-                }
-            }
-            call.lines = []
-            call.state = .ready
+            connect(call, to: session)
         } catch let error as SetupError {
             report(in: call, .init(role: .problem, text: error.message(for: call.agent.name), action: .openSettings))
         } catch {
             report(in: call, .init(role: .problem, text: "Couldn't start \(call.agent.name): \(error.localizedDescription)",
                                     action: .openSettings))
         }
+    }
+
+    /// Puts `session` on the line and follows what it reports.
+    func connect(_ call: Call, to session: any AgentSession) {
+        call.thinkingNextCall = nil
+        call.session = session
+        call.details = nil
+        call.models = []
+        Task {
+            for await models in session.models where !models.isEmpty {
+                call.models = models
+                knownModels[call.id] = models
+                knownThinking[call.id] = session.thinkingLevels
+            }
+        }
+        Task { for await details in session.details { call.details = details } }
+        Task { for await options in session.options { knownOptions[call.id] = options } }
+        Task { for await turn in session.ownTurns { hear(turn, from: call) } }
+        // After the state change that freed the call has run its course.
+        call.becameReady = { [weak self, weak call] in
+            Task { @MainActor in
+                if let self, let call { self.becameFree(call) }
+            }
+        }
+        Task {
+            for await problem in session.problems {
+                report(in: call, .init(role: .problem, text: "\(call.agent.name): \(problem)"))
+            }
+        }
+        call.lines = []
+        call.state = .ready
+    }
+
+    /// What the agent still has to say comes first, then the keyboard if you asked for it.
+    func becameFree(_ call: Call) {
+        playWaitingTurn(in: call)
+        handOffIfAsked(call)
     }
 
     /// A problem line, with its sound so it's noticed with the panel closed.
@@ -301,6 +312,7 @@ import os
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
+        call.keyboardNext = false
         call.ownTurnsWaiting = []
         call.turn?.cancel()
         if holding == call.id { releaseHold() }
