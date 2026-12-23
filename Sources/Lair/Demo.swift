@@ -11,8 +11,8 @@ import SwiftUI
     static let fps = 30
     static let canvas = CGSize(width: 1440, height: 900)
     static let scale: CGFloat = 4.0 / 3
-    /// Your voice, in each language.
-    static func you(_ language: Language) -> String { language == .french ? "charles" : "michael" }
+    /// Your voice: one that speaks both languages, since you switch between them mid-conversation.
+    static let you = "charles"
     static let atlas = 0, iris = 1, margot = 2, omp = 3
     static let agents = [
         AgentConfig(id: "atlas", name: "Atlas", preset: .claude, voice: Voices.defaultName(), color: "#D97757", directory: "~/dev/trips"),
@@ -44,7 +44,7 @@ import SwiftUI
     static func run(into folder: URL) async throws {
         let voice = VoiceModels()
         defer { voice.stopSpeech() }
-        try await voice.load(warmUpVoice: you(.english))
+        try await voice.load(warmUpVoice: you)
         let script = Script(voice: voice)
         try await story(script)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -67,14 +67,17 @@ import SwiftUI
         s.camera(to: islandFocus, zoom: 1.4, over: 0)
 
         try await s.keepInLoop {
-            s.caption("Hold ⌥Space and talk to your coding agents")
+            s.caption("Hold ⌥Space once…")
             s.wait(0.6)
             try await s.you("Fix the date bug on the trips page, and test it in the background.", to: atlas, key: true)
-            try await s.agent(atlas, says: "On it. I'll come back when it's done.", after: 0.7)
+            try await s.agent(atlas, says: "On it. I'll come back when it's done.", after: 0.6)
+            s.caption("…then just talk. Say a name to switch agent")
+            try await s.you("Iris, which screen is still missing?", to: iris, from: atlas, sent: "which screen is still missing?")
+            try await s.agent(iris, says: "Only the empty state. It's on the list.", after: 0.6)
+            s.caption("No key, no click. In English or French")
+            try await s.you("Margot, où en est la traduction ?", to: margot, from: iris, sent: "où en est la traduction ?")
+            try await s.agent(margot, says: "Il reste deux écrans à traduire.", after: 0.6)
         }
-        s.caption("No key to reply. Say a name to switch agent")
-        try await s.you("Iris, which screen is still missing?", to: iris, from: atlas, sent: "which screen is still missing?")
-        try await s.agent(iris, says: "Only the empty state. I've put it on the list.", after: 0.7)
         s.wait(0.3)
 
         s.caption("They call you back")
@@ -94,20 +97,25 @@ import SwiftUI
         try await s.you("Yes, go ahead.", to: atlas)
 
         let request = ApprovalRequest(id: "pr", tool: "Bash", summary: "gh pr create --fill", spoken: "run a command", canAlwaysAllow: true)
-        try await s.keepInLoop {
-            s.caption("Nothing happens without your OK")
-            s.wait(0.6)
-            s.earcon(.needsYou)
-            s.at { $0.calls[atlas].pendingApproval = request }
-            try await s.lair(atlas, .needsOK(agent: "Atlas", action: request.spoken, canAlwaysAllow: true), then: .waiting)
-            try await s.approve("Yes.", request, by: atlas)
-            try await s.agent(atlas, says: "The pull request is open.", after: 0.7,
-                              showing: "https://github.com/example/trips/pull/42")
-        }
+        s.caption("Nothing happens without your OK")
+        s.wait(0.6)
+        s.earcon(.needsYou)
+        s.at { $0.calls[atlas].pendingApproval = request }
+        try await s.lair(atlas, .needsOK(agent: "Atlas", action: request.spoken, canAlwaysAllow: true), then: .waiting)
+        try await s.approve("Yes.", request, by: atlas)
+        try await s.agent(atlas, says: "The pull request is open.", after: 0.7,
+                          showing: "https://github.com/example/trips/pull/42")
 
         s.caption("Agents pass work to each other")
         try await s.you("Ask Iris to review it.", to: iris, from: atlas, passedOn: true)
         try await s.agent(iris, says: "It looks good. I'd add one more test, for time zones.", after: 0.7)
+
+        s.caption("Talk over an agent to cut it off")
+        try await s.you("Atlas, how long would that test take?", to: atlas, from: iris, sent: "how long would that test take?")
+        try await s.agent(atlas, says: "Not long. First I'd look at how the other date tests are set up, then I'd write one for each time zone, and then",
+                          after: 0.6, cutOffAfter: 3.6)
+        try await s.you("Just put it on the list.", to: atlas, key: true)
+        try await s.agent(atlas, says: "Okay, it's on the list.", after: 0.6)
         s.wait(0.3)
 
         s.hide(.panel)
@@ -132,18 +140,13 @@ import SwiftUI
         s.window(.answered)
         s.wait(1.2)
 
-        s.caption("English or French")
+        s.caption("Switch model by voice")
         s.camera(to: panelFocus, zoom: 1.15, over: 0.8)
         s.cursor(to: menuIcon, over: 0.7)
         s.wait(0.75)
         s.click()
         s.show(.panel)
         s.wait(0.3)
-        s.focus(margot, rows[margot])
-        try await s.you("Où en est la traduction ?", to: margot, key: true)
-        try await s.agent(margot, says: "Il reste deux écrans à traduire.", after: 0.7)
-
-        s.caption("Switch model by voice")
         s.focus(atlas, rows[atlas])
         try await s.you("Switch to Opus.", to: atlas, key: true)
         s.wait(0.3)
@@ -165,8 +168,12 @@ import SwiftUI
         s.wait(0.5)
         s.window(.resumed)
         s.cursor(to: CGPoint(x: 700, y: 560), over: 0.7)
-        s.wait(2.4)
-        s.caption("…and bring it back to voice")
+        s.wait(1.3)
+        s.window(.typing)
+        s.wait(1.4)
+        s.window(.worked)
+        s.wait(1.8)
+        s.caption("…and back to voice. It remembers both")
         s.window(.quitting)
         s.wait(0.9)
         s.at { room in
@@ -177,7 +184,7 @@ import SwiftUI
         }
         s.wait(0.9)
         try await s.you("Where were we?", to: atlas, key: true)
-        try await s.agent(atlas, says: "The pull request is open. Iris wants one more test.", after: 0.7)
+        try await s.agent(atlas, says: "You just added the time zone test at the keyboard. All 413 tests pass.", after: 0.7)
 
         s.caption("In a meeting? It writes instead")
         try await s.you("Go silent.", to: atlas)
@@ -231,7 +238,7 @@ import SwiftUI
     static func writeFrames(at times: [Double], into folder: URL) async throws {
         let voice = VoiceModels()
         defer { voice.stopSpeech() }
-        try await voice.load(warmUpVoice: you(.english))
+        try await voice.load(warmUpVoice: you)
         let script = Script(voice: voice)
         try await story(script)
         print(script.outline)
@@ -368,7 +375,7 @@ struct Stage {
 
     /// Your voice, heard by `call`: with the key held, or on its own right after the agent spoke.
     private func talk(_ text: String, to call: Int, key: Bool, language: Language) async throws {
-        let samples = try await voice.speech(for: text, voice: Demo.you(language), language: language)
+        let samples = try await voice.speech(for: text, voice: Demo.you, language: language)
         at { room in
             room.focusedID = room.calls[call].id
             room.calls[call].state = .listening
@@ -388,7 +395,7 @@ struct Stage {
     func you(_ text: String, to call: Int, from heard: Int? = nil, sent: String? = nil, passedOn: Bool = false,
              key: Bool = false) async throws {
         let language = Demo.agents[heard ?? call].spokenLanguage
-        try await talk(text, to: heard ?? call, key: key, language: language)
+        try await talk(text, to: heard ?? call, key: key, language: Demo.agents[call].spokenLanguage)
         at { room in
             let target = room.calls[call]
             if let heard {
@@ -430,21 +437,24 @@ struct Stage {
         }
     }
 
-    /// The agent's answer, sentence by sentence as Lair speaks it. `showing` is a link it shows instead of saying.
-    func agent(_ call: Int, says text: String, after thinking: Double, showing link: String? = nil) async throws {
+    /// The agent's answer, sentence by sentence as Lair speaks it. `showing` is a link it shows instead of saying;
+    /// `cutOffAfter` is when you talk over it, in seconds.
+    func agent(_ call: Int, says text: String, after thinking: Double, showing link: String? = nil,
+               cutOffAfter limit: Double? = nil) async throws {
         at { $0.calls[call].state = .thinking }
         time += thinking
         at { $0.calls[call].lines.append(.init(role: .agent, text: text)) }
         let start = time
-        try await speak(text, by: call)
+        try await speak(text, by: call, limit: limit)
         reveals.append((call, start, time, text))
         at { room in
             if let link, let last = room.calls[call].lines.indices.last {
                 room.calls[call].lines[last] = Snapshot.agentLine("\(text) <show>\(link)</show>")
             }
+            if limit != nil { room.calls[call].lines.append(.init(role: .info, text: Phrase.youCutIn.text(in: .english))) }
             room.calls[call].state = .ready
         }
-        time += 0.3
+        if limit == nil { time += 0.3 }
     }
 
     /// Something Lair itself says in a call, in the agent's voice; it isn't in the transcript.
@@ -454,10 +464,13 @@ struct Stage {
         time += 0.2
     }
 
-    private func speak(_ text: String, by call: Int) async throws {
+    private func speak(_ text: String, by call: Int, limit: Double? = nil) async throws {
+        let end = limit.map { time + $0 } ?? .infinity
         var splitter = SentenceSplitter()
         for sentence in splitter.feed(text) + [splitter.flush()].compactMap(\.self) {
-            let samples = try await speech(of: call, sentence)
+            guard time < end else { break }
+            var samples = try await speech(of: call, sentence)
+            if end < .infinity { samples = Array(samples.prefix(Int((end - time) * Self.sampleRate))) }
             at { room in
                 room.calls[call].state = .speaking
                 room.speaking = sentence
@@ -775,13 +788,13 @@ private struct DemoIsland: View {
 
 /// The one app window of the desktop: your editor, or a terminal with an agent in it.
 enum DeskWindow {
-    case editor, asking, answered, resumed, quitting
+    case editor, asking, answered, resumed, typing, worked, quitting
 
     var title: String {
         switch self {
         case .editor: "TripsPage.tsx"
         case .asking, .answered: "landing-page — omp"
-        case .resumed, .quitting: "trips — claude"
+        case .resumed, .typing, .worked, .quitting: "trips — claude"
         }
     }
 
@@ -807,9 +820,10 @@ enum DeskWindow {
         case .asking: ["$ omp", "", "> Restyle the booking form", "", "• Read BookingForm.tsx", "• Read theme.css", "",
                        "• lair: ask", "  What color should the Book button be?"]
         case .answered: Self.asking.lines + ["  Blue", "", "• Edit BookingForm.tsx"]
-        case .resumed: ["$ claude --resume", "", "> Yes, go ahead.", "", "• The pull request is open.",
-                        "  https://github.com/example/trips/pull/42", "", "> "]
-        case .quitting: Self.resumed.lines.dropLast() + ["> /exit", "", "[Process completed]"]
+        case .resumed: ["$ claude --resume", "", "> Just put it on the list.", "", "• Okay, it's on the list.", "", "> "]
+        case .typing: Self.resumed.lines.dropLast() + ["> Actually, add the time zone test now"]
+        case .worked: Self.typing.lines + ["", "• Added. All 413 tests pass.", "", "> "]
+        case .quitting: Self.worked.lines.dropLast() + ["> /exit"]
         }
     }
 }
