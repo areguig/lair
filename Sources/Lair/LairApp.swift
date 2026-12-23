@@ -54,12 +54,12 @@ struct LairApp: App {
             // The demo's tasks run on the main queue; keep it turning instead of starting the app.
             RunLoop.main.run()
         }
-        if let i = CommandLine.arguments.firstIndex(of: "--demo-frame"), i + 2 < CommandLine.arguments.count,
-           let seconds = Double(CommandLine.arguments[i + 1]) {
-            let url = URL(fileURLWithPath: CommandLine.arguments[i + 2])
+        if let i = CommandLine.arguments.firstIndex(of: "--demo-frame"), i + 2 < CommandLine.arguments.count {
+            let times = CommandLine.arguments[i + 1].split(separator: ",").compactMap { Double($0) }
+            let folder = URL(fileURLWithPath: CommandLine.arguments[i + 2])
             Task { @MainActor in
                 do {
-                    try await Demo.writeFrame(at: seconds, to: url)
+                    try await Demo.writeFrames(at: times, into: folder)
                     exit(0)
                 } catch {
                     print("Demo frame failed: \(error)")
@@ -336,7 +336,7 @@ struct MenuBarIcon: View {
     }
 
     /// An agent's line as the app stores it: the `<show>` items taken out of the text, each with where it sat.
-    private static func agentLine(_ reply: String) -> Call.Line {
+    static func agentLine(_ reply: String) -> Call.Line {
         var stream = SpokenStream()
         var line = Call.Line(role: .agent, text: "")
         for piece in [stream.feed(reply, after: ""), stream.finish()] {
@@ -452,8 +452,8 @@ struct MenuBarIcon: View {
     /// The island under a strip of menu bar, in one of its states: resting, live, listening, asking, approving, or any
     /// of them followed by "-flat" for a screen without a notch.
     static func writeIsland(to url: URL, variant: String) {
-        var sage = Demo.agents[2]
-        sage.directory = "/Users/me/dev/landing-page"
+        let sage = AgentConfig(id: "sage", name: "Sage", preset: .omp, voice: "vera", color: "#3FB68B",
+                               directory: "/Users/me/dev/landing-page")
         let room = Room(config: LairConfig(agents: Array(Demo.agents.prefix(2)) + [sage]))
         room.readiness = .ready
         let claude = room.calls[0]

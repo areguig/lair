@@ -120,6 +120,9 @@ struct IslandView: View {
         return model.hovering ? .live : .resting
     }
 
+    /// Which shape it has, and about whom: the demo video moves from one to the next itself.
+    var shapeID: String { "\(mode) \(subject?.id ?? "")" }
+
     var body: some View {
         VStack(spacing: 0) {
             island

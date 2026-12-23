@@ -1,183 +1,197 @@
 import AVFoundation
 import LairCore
+import LairMCP
 import LairVoice
 import SwiftUI
 
 /// `Lair --demo <folder>` renders the demo video from a script: a team of demo agents on a Mac, the real Lair
-/// views and the real on-device voices. It writes demo.mov (picture) and demo.wav (sound); scripts/demo.sh joins them.
+/// views and the real on-device voices. It writes demo.mov (picture), demo.wav (sound) and loop.txt (the moments the
+/// README's short loop keeps, for ffmpeg); scripts/demo.sh turns them into the site's video and that loop.
 @MainActor enum Demo {
     static let fps = 30
-    static let canvas = CGSize(width: 1280, height: 800)
-    static let scale: CGFloat = 1.5
-    static let you = "michael"
+    static let canvas = CGSize(width: 1440, height: 900)
+    static let scale: CGFloat = 4.0 / 3
+    /// Your voice, in each language.
+    static func you(_ language: Language) -> String { language == .french ? "charles" : "michael" }
+    static let atlas = 0, iris = 1, margot = 2, omp = 3
     static let agents = [
         AgentConfig(id: "atlas", name: "Atlas", preset: .claude, voice: Voices.defaultName(), color: "#D97757", directory: "~/dev/trips"),
-        AgentConfig(id: "iris", name: "Iris", preset: .claude, voice: "jane", color: "#C566E0", directory: "~/dev/trips"),
-        AgentConfig(id: "sage", name: "Sage", preset: .omp, voice: "vera", color: "#3FB68B", directory: "~/dev/trips"),
+        AgentConfig(id: "iris", name: "Iris", preset: .codex, voice: "jane", color: "#C566E0", directory: "~/dev/trips"),
+        {
+            var margot = AgentConfig(id: "margot", name: "Margot", preset: .claude, voice: "estelle", color: "#3FB68B",
+                                     directory: "~/dev/trips")
+            margot.language = .french
+            return margot
+        }(),
     ]
+    /// The omp session that joins from the terminal, after `agents`.
+    static let guest = Guest(id: "demo", name: "omp", client: "omp-coding-agent", folder: URL(fileURLWithPath: "/Users/me/dev/landing-page"))
+    static let guestVoice = "george"
 
     // Where things are on the desktop, in points.
-    static let menuIcon = CGPoint(x: canvas.width - 196, y: 14)
-    static let floatingOrb = CGPoint(x: canvas.width - 92, y: canvas.height - 178)
-    /// The panel is 424 × 580 pt: under the menu icon, kept inside the screen.
-    static let panelOrigin = CGPoint(x: min(menuIcon.x - 212, canvas.width - 424 - 8), y: 34)
-    static let panelFocus = CGPoint(x: panelOrigin.x + 212, y: 330)
-    /// The agents in the panel's rail (the avatars down its left side), in agents order: 69 pt apart, measured from a frame.
-    static let chips = (0..<3).map { CGPoint(x: panelOrigin.x + 47, y: panelOrigin.y + 86 + 69 * CGFloat($0)) }
-    /// The Allow button of the approval card, with the one-line request Sage makes in the story.
-    static let panelAllow = CGPoint(x: panelOrigin.x + 323, y: panelOrigin.y + 442)
+    static let notch = CGSize(width: 200, height: 32)
+    static let menuIcon = CGPoint(x: canvas.width - 196, y: 16)
+    /// The panel is 480 × 580 pt: under the menu icon, kept inside the screen.
+    static let panelOrigin = CGPoint(x: min(menuIcon.x - 240, canvas.width - 480 - 8), y: 38)
+    static let panelFocus = CGPoint(x: panelOrigin.x + 240, y: 300)
+    static let islandFocus = CGPoint(x: canvas.width / 2, y: 200)
+    /// The editor or terminal: below the island, beside the panel.
+    static let windowOrigin = CGPoint(x: 226, y: 236)
+    /// The agents in the panel's sidebar, in `agents` order, and its keyboard button, measured from a frame.
+    static let rows = (0..<3).map { CGPoint(x: panelOrigin.x + 112, y: panelOrigin.y + 52 + 39 * CGFloat($0)) }
+    static let keyboardButton = CGPoint(x: panelOrigin.x + 380, y: panelOrigin.y + 534)
 
     static func run(into folder: URL) async throws {
         let voice = VoiceModels()
-        try await voice.load(warmUpVoice: you)
+        defer { voice.stopSpeech() }
+        try await voice.load(warmUpVoice: you(.english))
         let script = Script(voice: voice)
         try await story(script)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try await writeVideo(script, to: folder.appending(path: "demo.mov"))
         try writeSound(script, to: folder.appending(path: "demo.wav"))
+        try script.loop.write(to: folder.appending(path: "loop.txt"), atomically: true, encoding: .utf8)
+        print(script.outline)
     }
 
-    // The video. Indices are into `agents`.
+    /// The video: one work session, each scene showing something else Lair does, the way the app does it.
     private static func story(_ s: Script) async throws {
-        let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-        s.cursor(to: CGPoint(x: 620, y: 440), over: 0)
+        s.cursor(to: CGPoint(x: 900, y: 640), over: 0)
         s.at { room in
-            room.calls[0].details = "claude-sonnet-5"
-            room.calls[1].details = "claude-haiku-5-5"
-            room.calls[2].details = "gpt-6-luna · low thinking"
+            room.calls[atlas].details = "Sonnet 5.6"
+            room.calls[iris].details = "gpt-6-luna"
+            room.calls[margot].details = "Haiku 5.5"
         }
-        s.caption("Your coding agents, in the menu bar")
-        s.wait(1.4)
-        s.cursor(to: menuIcon, over: 1.0)
-        s.wait(1.1)
-        s.click()
-        s.show(.panel)
-        s.camera(to: panelFocus, zoom: 1.1, over: 0.9)
-        s.wait(1.6)
+        s.window(.editor)
+        s.show(.window)
+        s.camera(to: islandFocus, zoom: 1.4, over: 0)
 
-        s.caption("Hold ⌥Space and ask")
-        s.keys("⌥ Space", for: 3.2)
-        try await s.you("Add rate limiting to the bookings API.", to: 0)
-        try await s.agent(0, says: "On it. A token bucket per user, with tests.", after: 0.9, then: .thinking)
-
-        s.caption("Several agents at once: click one to switch")
-        s.cursor(to: chips[1], over: 0.8)
-        s.wait(0.9)
-        s.click()
-        s.at { $0.focusedID = "iris" }
-        s.wait(0.5)
-        s.keys("⌥ Space", for: 3.4)
-        try await s.you("Build the empty state for the trips screen.", to: 1)
-        try await s.agent(1, says: "Sure. I'll use the illustration from the design kit.", after: 0.9, then: .thinking)
-
-        s.caption("…or start with its name")
-        s.keys("⌥ Space", for: 3.6)
-        try await s.you("Sage, review Atlas's branch once it's pushed.", to: 2)
-        try await s.agent(2, says: "Will do. I'll watch for the push.", after: 0.8, then: .thinking)
-
-        s.caption("It asks before it acts")
-        s.at { room in
-            room.calls[2].pendingApproval = ApprovalRequest(id: "s1", tool: "bash",
-                                                            summary: "Fetch and check out atlas/rate-limit")
+        try await s.keepInLoop {
+            s.caption("Hold ⌥Space and talk to your coding agents")
+            s.wait(0.6)
+            try await s.you("Fix the date bug on the trips page, and test it in the background.", to: atlas, key: true)
+            try await s.agent(atlas, says: "On it. I'll come back when it's done.", after: 0.7)
         }
-        s.earcon(.needsYou)
-        try await s.agent(2, says: "Sage needs your OK to fetch and check out the rate limit branch. Allow it? "
-            + "Say yes, always, or no.", after: 0.3, transcript: false, then: .waiting)
-        s.cursor(to: panelAllow, over: 0.8)
-        s.wait(0.9)
-        s.click()
-        s.at { room in
-            let sage = room.calls[2]
-            sage.pendingApproval = nil
-            sage.lines.append(.init(role: .info, text: "Allowed once: Fetch and check out atlas/rate-limit"))
-            sage.state = .thinking
-        }
-        s.wait(1.2)
+        s.caption("No key to reply. Say a name to switch agent")
+        try await s.you("Iris, which screen is still missing?", to: iris, from: atlas, sent: "which screen is still missing?")
+        try await s.agent(iris, says: "Only the empty state. I've put it on the list.", after: 0.7)
+        s.wait(0.3)
 
-        s.caption("Close it; they keep working")
-        s.cursor(to: CGPoint(x: 560, y: 420), over: 0.9)
-        s.wait(0.9)
-        s.click()
-        s.hide(.panel)
-        s.camera(to: center, zoom: 1, over: 0.9)
-        s.wait(1.6)
-
-        // The floating orb, up close: it talks to whoever is in focus, and follows a name.
-        s.caption("The orb stays on screen during a call: click to talk")
-        s.camera(to: floatingOrb, zoom: 2.6, over: 1.0)
-        // On the orb's lower edge, so the pointer doesn't hide it.
-        s.cursor(to: floatingOrb.applying(.init(translationX: 15, y: 17)), over: 1.2)
-        s.wait(1.4)
-        s.click()
-        try await s.you("How's the review going?", to: 2)
-        s.click()
-        try await s.agent(2, says: "Halfway. One note so far: the refill should use a monotonic clock.", after: 1.1,
-                          then: .thinking)
-        s.wait(0.4)
-        s.caption("Start with a name and the orb follows")
-        s.click()
-        try await s.you("Iris, are the snapshots done?", to: 1)
-        s.click()
-        try await s.agent(1, says: "Almost. I'm running the snapshot tests now.", after: 1.0, then: .thinking)
-        s.wait(0.6)
-        s.camera(to: center, zoom: 1, over: 0.9)
-        s.cursor(to: CGPoint(x: 600, y: 430), over: 0.9)
-        s.wait(1.0)
-
-        s.caption("One finishes and calls out")
-        s.at { room in
-            let atlas = room.calls[0]
-            atlas.state = .ready
-            atlas.unread = true
-        }
+        s.caption("They call you back")
         s.earcon(.done)
-        s.wait(0.3)
-        try await s.announce(0, "Atlas is done.")
-        s.wait(0.8)
-
-        // Iris is in focus since the orb scene, so Sage's request comes as a one-line call-out.
-        s.at { room in
-            let sage = room.calls[2]
-            sage.pendingApproval = ApprovalRequest(id: "s9", tool: "bash", summary: "Post the review on the pull request")
-            sage.state = .waiting
-            sage.unread = true
-        }
-        s.earcon(.needsYou)
-        s.wait(0.3)
-        try await s.announce(2, "Sage needs your OK.")
-        s.caption("Approve with a click")
+        s.at { $0.calls[atlas].unread = true }
+        s.wait(0.2)
+        try await s.announce(atlas, "Atlas is done.")
+        s.camera(to: panelFocus, zoom: 1.15, over: 0.8)
+        s.cursor(to: menuIcon, over: 0.7)
+        s.wait(0.75)
+        s.click()
         s.show(.panel)
-        s.camera(to: panelFocus, zoom: 1.1, over: 0.9)
-        s.cursor(to: chips[2], over: 1.0)
-        s.wait(1.1)
-        s.click()
-        s.at { $0.focusedID = "sage" }
-        s.cursor(to: panelAllow, over: 0.8)
-        s.wait(0.9)
-        s.click()
-        s.at { room in
-            let sage = room.calls[2]
-            sage.pendingApproval = nil
-            sage.unread = false
-            sage.state = .thinking
-        }
-        s.wait(1.4)
+        s.wait(0.3)
+        s.focus(atlas, rows[atlas])
+        s.at { $0.calls[atlas].lines.append(.init(role: .info, text: Phrase.backWithNews.text(in: .english))) }
+        try await s.agent(atlas, says: "Fixed, and all 412 tests pass. Shall I open a pull request?", after: 0.1)
+        try await s.you("Yes, go ahead.", to: atlas)
 
-        s.caption("Click an agent to hear what it did")
-        s.cursor(to: chips[0], over: 1.0)
-        s.wait(1.1)
+        let request = ApprovalRequest(id: "pr", tool: "Bash", summary: "gh pr create --fill", spoken: "run a command", canAlwaysAllow: true)
+        try await s.keepInLoop {
+            s.caption("Nothing happens without your OK")
+            s.wait(0.6)
+            s.earcon(.needsYou)
+            s.at { $0.calls[atlas].pendingApproval = request }
+            try await s.lair(atlas, .needsOK(agent: "Atlas", action: request.spoken, canAlwaysAllow: true), then: .waiting)
+            try await s.approve("Yes.", request, by: atlas)
+            try await s.agent(atlas, says: "The pull request is open.", after: 0.7,
+                              showing: "https://github.com/example/trips/pull/42")
+        }
+
+        s.caption("Agents pass work to each other")
+        try await s.you("Ask Iris to review it.", to: iris, from: atlas, passedOn: true)
+        try await s.agent(iris, says: "It looks good. I'd add one more test, for time zones.", after: 0.7)
+        s.wait(0.3)
+
+        s.hide(.panel)
+        s.caption("Agents in your terminal can ask you too")
+        s.window(.asking)
+        s.camera(to: islandFocus, zoom: 1.4, over: 0.8)
+        s.cursor(to: CGPoint(x: 900, y: 640), over: 0.8)
+        s.wait(0.9)
+        let question = "What color should the Book button be?", choices = ["Blue", "Green", "Coral"]
+        s.earcon(.needsYou)
+        s.at { room in
+            let call = room.call(for: guest)
+            call.questionText = question
+            call.questionChoices = choices
+            call.questionSince = .now
+            call.questionDeadline = .now + 120
+            room.focusedID = call.id
+        }
+        try await s.lair(omp, .asks(speaker: Speakable.name(guest.name)),
+                         then: .waiting, followedBy: question + " " + Choices.spoken(choices, after: question, language: .english)!)
+        try await s.answer("The blue one.", picking: Choices.pick("The blue one.", from: choices, language: .english)!, of: omp)
+        s.window(.answered)
+        s.wait(1.2)
+
+        s.caption("English or French")
+        s.camera(to: panelFocus, zoom: 1.15, over: 0.8)
+        s.cursor(to: menuIcon, over: 0.7)
+        s.wait(0.75)
+        s.click()
+        s.show(.panel)
+        s.wait(0.3)
+        s.focus(margot, rows[margot])
+        try await s.you("Où en est la traduction ?", to: margot, key: true)
+        try await s.agent(margot, says: "Il reste deux écrans à traduire.", after: 0.7)
+
+        s.caption("Switch model by voice")
+        s.focus(atlas, rows[atlas])
+        try await s.you("Switch to Opus.", to: atlas, key: true)
+        s.wait(0.3)
+        s.at { room in
+            room.calls[atlas].lines.append(.init(role: .info, text: Phrase.switchedModel("opus").text(in: .english)))
+            room.calls[atlas].details = "Opus 5.6"
+        }
+        try await s.lair(atlas, .switchedModel("opus"), then: .ready)
+        s.wait(0.3)
+
+        s.caption("Take the conversation to the keyboard…")
+        s.cursor(to: keyboardButton, over: 0.6)
+        s.wait(0.65)
         s.click()
         s.at { room in
-            room.focusedID = "atlas"
-            room.calls[0].unread = false
+            room.calls[atlas].state = .offline
+            room.calls[atlas].atKeyboard = "demo"
         }
-        try await s.agent(0, says: "Rate limiting is in: twenty requests a minute per user, with a test for the "
-            + "four twenty nine. All eighty six tests pass.", after: 0, transcript: false)
-        s.wait(1.2)
+        s.wait(0.5)
+        s.window(.resumed)
+        s.cursor(to: CGPoint(x: 700, y: 560), over: 0.7)
+        s.wait(2.4)
+        s.caption("…and bring it back to voice")
+        s.window(.quitting)
+        s.wait(0.9)
+        s.at { room in
+            let call = room.calls[atlas]
+            call.atKeyboard = nil
+            call.state = .ready
+            call.lines = [.init(role: .info, text: "Back from the keyboard")]
+        }
+        s.wait(0.9)
+        try await s.you("Where were we?", to: atlas, key: true)
+        try await s.agent(atlas, says: "The pull request is open. Iris wants one more test.", after: 0.7)
+
+        s.caption("In a meeting? It writes instead")
+        try await s.you("Go silent.", to: atlas)
+        s.wait(0.3)
+        s.at { room in
+            room.setSilent(true)
+            room.calls[atlas].lines.append(.init(role: .info, text: Phrase.silentOn.text(in: .english)))
+            room.calls[atlas].state = .ready
+        }
+        s.wait(2.4)
 
         s.caption(nil)
         s.show(.endCard)
-        s.wait(4.5)
+        s.wait(4)
     }
 
     // MARK: - Rendering
@@ -213,21 +227,27 @@ import SwiftUI
         if let error = writer.error { throw error }
     }
 
-    /// `Lair --demo-frame <seconds> out.png`: one still, to check a scene without rendering the video.
-    static func writeFrame(at time: Double, to url: URL) async throws {
+    /// `Lair --demo-frame <seconds>[,<seconds>…] <folder>`: stills, to check scenes without rendering the video.
+    static func writeFrames(at times: [Double], into folder: URL) async throws {
         let voice = VoiceModels()
-        try await voice.load(warmUpVoice: you)
+        defer { voice.stopSpeech() }
+        try await voice.load(warmUpVoice: you(.english))
         let script = Script(voice: voice)
         try await story(script)
         print(script.outline)
-        guard let image = render(script, at: time) else { return }
-        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for time in times where time <= script.time {
+            guard let image = render(script, at: time) else { continue }
+            try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                .write(to: folder.appending(path: String(format: "%05.1f.png", time)))
+        }
     }
 
     private static func render(_ script: Script, at time: Double) -> CGImage? {
         let room = script.room(at: time), stage = script.stage(at: time)
         let renderer = ImageRenderer(content: DemoFrame(room: room, stage: stage,
-                                                        caption: script.caption(at: time), time: time))
+                                                        caption: script.caption(at: time), time: time,
+                                                        island: script.islandChange(at: time)))
         renderer.scale = scale
         return renderer.cgImage
     }
@@ -262,15 +282,17 @@ import SwiftUI
 
 /// What's on screen at one moment, besides the room: the camera, the cursor, the open windows, the keys held.
 struct Stage {
-    enum Window { case panel, endCard }
+    enum Window { case window, panel, endCard }
 
-    /// Starts on the whole 1280×800 canvas.
-    var camera = (focus: CGPoint(x: 640, y: 400), zoom: 1.0)
+    /// Starts on the whole canvas.
+    var camera = (focus: CGPoint(x: 720, y: 450), zoom: 1.0)
     var cursor = CGPoint.zero
     /// Seconds since the last click, for its ripple.
     var sinceClick: Double?
     /// Seconds each window has been open.
     var open: [Window: Double] = [:]
+    /// What the editor or terminal window shows.
+    var window = DeskWindow.editor
     var keys: String?
 }
 
@@ -289,6 +311,10 @@ struct Stage {
     private var clicks: [Double] = []
     private var windows: [(at: Double, window: Stage.Window, open: Bool)] = []
     private var keyPresses: [(start: Double, end: Double, keys: String)] = []
+    private var contents: [(at: Double, window: DeskWindow)] = []
+    private var kept: [(start: Double, end: Double)] = []
+    /// When the island takes another shape, worked out once the story is told.
+    private lazy var islandChanges = findIslandChanges()
     private let voice: VoiceModels
 
     init(voice: VoiceModels) {
@@ -304,6 +330,18 @@ struct Stage {
     func camera(to focus: CGPoint, zoom: Double, over seconds: Double) { shots.append((time, time + seconds, focus, zoom)) }
     func show(_ window: Stage.Window) { windows.append((time, window, true)) }
     func hide(_ window: Stage.Window) { windows.append((time, window, false)) }
+    func window(_ content: DeskWindow) { contents.append((time, content)) }
+
+    /// What happens in `scene` is also in the README's loop.
+    func keepInLoop(_ scene: () async throws -> Void) async rethrows {
+        let start = time
+        try await scene()
+        kept.append((start, time))
+    }
+
+    /// The loop's moments, as ffmpeg's `select` reads them.
+    var loop: String { kept.map { String(format: "between(t,%.2f,%.2f)", $0.start, $0.end) }.joined(separator: "+") }
+
     /// A key chord shown on screen from now on, while the script carries on.
     func keys(_ keys: String, for seconds: Double) { keyPresses.append((time, time + seconds, keys)) }
 
@@ -316,45 +354,129 @@ struct Stage {
         place(Earcons.samples(for: earcon, sampleRate: Self.sampleRate).map { $0 * 0.6 }, at: time)
     }
 
-    func you(_ text: String, to call: Int, transcript: Bool = true) async throws {
-        let samples = try await voice.speech(for: text, voice: Demo.you, language: .english)
+    /// Clicks an agent in the sidebar.
+    func focus(_ call: Int, _ row: CGPoint) {
+        cursor(to: row, over: 0.6)
+        wait(0.65)
+        click()
         at { room in
-            room.calls[call].state = .listening
-            room.focusedID = Demo.agents[call].id
+            room.focusedID = room.calls[call].id
+            room.calls[call].unread = false
         }
-        earcon(.listening)
-        time += 0.25
-        time += place(samples, at: time) + 0.2
-        earcon(.sent)
+        wait(0.25)
+    }
+
+    /// Your voice, heard by `call`: with the key held, or on its own right after the agent spoke.
+    private func talk(_ text: String, to call: Int, key: Bool, language: Language) async throws {
+        let samples = try await voice.speech(for: text, voice: Demo.you(language), language: language)
         at { room in
-            if transcript {
-                room.calls[call].lines.append(.init(role: .you, text: text))
+            room.focusedID = room.calls[call].id
+            room.calls[call].state = .listening
+            if !key { room.answering = .init(callID: room.calls[call].id, since: .now) }
+        }
+        earcon(key ? .listening : .yourTurn)
+        if key { keys("⌥ Space", for: 0.45 + Double(samples.count) / Self.sampleRate) }
+        time += 0.3
+        if !key { at { $0.answering?.hearing = true } }
+        time += place(samples, at: time) + 0.15
+        earcon(.sent)
+        at { $0.answering = nil }
+    }
+
+    /// You talk to `call`. When `from` heard you instead, the floor moves to `call`: it gets what you said after its
+    /// name (`sent`), or everything, with a word on where it comes from (`passedOn`).
+    func you(_ text: String, to call: Int, from heard: Int? = nil, sent: String? = nil, passedOn: Bool = false,
+             key: Bool = false) async throws {
+        let language = Demo.agents[heard ?? call].spokenLanguage
+        try await talk(text, to: heard ?? call, key: key, language: language)
+        at { room in
+            let target = room.calls[call]
+            if let heard {
+                let source = room.calls[heard]
+                source.state = .ready
+                if passedOn {
+                    source.lines.append(.init(role: .info, text: Phrase.passedOn(to: target.agent.name).text(in: language)))
+                    target.lines.append(.init(role: .info, text: Phrase.relayedFrom(agent: source.agent.name, withAnswer: true).text(in: language)))
+                }
+                room.focusedID = target.id
             }
-            room.calls[call].state = transcript ? .thinking : room.calls[call].pendingApproval == nil ? .ready : .waiting
+            target.lines.append(.init(role: .you, text: sent ?? text))
+            target.state = .thinking
+        }
+        if passedOn, let heard {
+            try await announce(heard, Phrase.askingAgent(Demo.agents[call].name).text(in: language))
         }
     }
 
-    func agent(_ call: Int, says text: String, after thinking: Double, transcript: Bool = true,
-               then end: Call.State = .ready) async throws {
-        if end != .waiting { at { $0.calls[call].state = .thinking } }
-        time += thinking
-        let samples = try await voice.speech(for: text, voice: Demo.agents[call].voice, language: Demo.agents[call].spokenLanguage)
+    /// You say yes to what `call` wants to do.
+    func approve(_ text: String, _ request: ApprovalRequest, by call: Int) async throws {
+        try await talk(text, to: call, key: false, language: .english)
         at { room in
-            room.calls[call].state = .speaking
-            if transcript {
-                room.calls[call].lines.append(.init(role: .agent, text: text))
-            }
+            room.calls[call].pendingApproval = nil
+            room.calls[call].lines.append(.init(role: .info, text: Phrase.approved(.allowOnce, action: request.summary).text(in: .english)))
+            room.calls[call].state = .thinking
         }
-        let duration = place(samples, at: time)
-        if transcript { reveals.append((call, time, time + duration, text)) }
-        time += duration + 0.35
+    }
+
+    /// You answer a terminal session's question.
+    func answer(_ text: String, picking choice: String, of call: Int) async throws {
+        try await talk(text, to: call, key: false, language: .english)
+        at { room in
+            let call = room.calls[call]
+            call.lines += [.init(role: .agent, text: call.questionText ?? ""), .init(role: .you, text: choice)]
+            call.questionText = nil
+            call.questionChoices = []
+            call.state = .ready
+        }
+    }
+
+    /// The agent's answer, sentence by sentence as Lair speaks it. `showing` is a link it shows instead of saying.
+    func agent(_ call: Int, says text: String, after thinking: Double, showing link: String? = nil) async throws {
+        at { $0.calls[call].state = .thinking }
+        time += thinking
+        at { $0.calls[call].lines.append(.init(role: .agent, text: text)) }
+        let start = time
+        try await speak(text, by: call)
+        reveals.append((call, start, time, text))
+        at { room in
+            if let link, let last = room.calls[call].lines.indices.last {
+                room.calls[call].lines[last] = Snapshot.agentLine("\(text) <show>\(link)</show>")
+            }
+            room.calls[call].state = .ready
+        }
+        time += 0.3
+    }
+
+    /// Something Lair itself says in a call, in the agent's voice; it isn't in the transcript.
+    func lair(_ call: Int, _ phrase: Phrase, then end: Call.State, followedBy text: String = "") async throws {
+        try await speak((phrase.text(in: .english) + " " + text).trimmingCharacters(in: .whitespaces), by: call)
         at { $0.calls[call].state = end }
+        time += 0.2
+    }
+
+    private func speak(_ text: String, by call: Int) async throws {
+        var splitter = SentenceSplitter()
+        for sentence in splitter.feed(text) + [splitter.flush()].compactMap(\.self) {
+            let samples = try await speech(of: call, sentence)
+            at { room in
+                room.calls[call].state = .speaking
+                room.speaking = sentence
+            }
+            time += place(samples, at: time)
+        }
+        at { $0.speaking = nil }
+    }
+
+    private func speech(of call: Int, _ text: String) async throws -> [Float] {
+        guard Demo.agents.indices.contains(call) else {
+            return try await voice.speech(for: text, voice: Demo.guestVoice, language: .english)
+        }
+        return try await voice.speech(for: text, voice: Demo.agents[call].voice, language: Demo.agents[call].spokenLanguage)
     }
 
     /// One line from an agent that isn't in focus, in its own voice, as Lair says it.
     func announce(_ call: Int, _ text: String) async throws {
-        let samples = try await voice.speech(for: text, voice: Demo.agents[call].voice, language: Demo.agents[call].spokenLanguage)
-        time += place(samples, at: time) + 0.3
+        time += place(try await speech(of: call, text), at: time) + 0.2
     }
 
     /// Adds a clip to the sound track; returns its length in seconds.
@@ -399,6 +521,7 @@ struct Stage {
         for change in windows where change.at <= time {
             stage.open[change.window] = change.open ? time - change.at : nil
         }
+        stage.window = contents.last { $0.at <= time }?.window ?? .editor
         stage.keys = keyPresses.last { $0.start <= time && time < $0.end }?.keys
         return stage
     }
@@ -409,13 +532,35 @@ struct Stage {
         return progress < 0.5 ? 2 * progress * progress : 1 - pow(-2 * progress + 2, 2) / 2
     }
 
+    /// The room just before the island last changed shape, and how long ago that was; nil once it has settled.
+    func islandChange(at time: Double) -> (before: Room, elapsed: Double)? {
+        guard let change = islandChanges.last(where: { $0 <= time }), time - change < DemoIsland.settling else { return nil }
+        return (room(at: change - 0.001), time - change)
+    }
+
+    private func findIslandChanges() -> [Double] {
+        var last: String?
+        return Set(steps.map(\.at)).sorted().filter { moment in
+            let shape = IslandView(room: room(at: moment), model: DemoIsland.model).shapeID
+            defer { last = shape }
+            return last != nil && last != shape
+        }
+    }
+
     func room(at time: Double) -> Room {
         let room = Room(config: LairConfig(agents: Demo.agents))
         room.readiness = .ready
+        var asked: Double?
         // Steps scheduled ahead with `after` land in time order, not in the order they were written.
         for step in steps.enumerated().sorted(by: { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) })
         where step.element.at <= time {
             step.element.apply(room)
+            // A question's clock runs on the video's time, from the moment it was asked.
+            for call in room.calls where call.questionDeadline != nil && asked == nil {
+                asked = step.element.at
+                call.questionDeadline = .now + 120 - (time - step.element.at)
+                call.questionSince = call.questionDeadline! - 120
+            }
         }
         for reveal in reveals where reveal.start <= time && time < reveal.end {
             let call = room.calls[reveal.call]
@@ -435,13 +580,15 @@ struct Stage {
     }
 }
 
-/// One frame of the video: the desktop with Lair's floating orb, its panel when open, and the
+/// One frame of the video: the desktop with Lair's island, a window, Lair's panel when open, and the
 /// cursor, seen through a camera that moves in on what matters; the caption and keys sit on top, unzoomed.
 private struct DemoFrame: View {
     let room: Room
     let stage: Stage
     let caption: String?
     let time: Double
+    /// The island's last change of shape, while it's still moving.
+    let island: (before: Room, elapsed: Double)?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -449,16 +596,16 @@ private struct DemoFrame: View {
             if let keys = stage.keys {
                 KeyCaps(keys: keys)
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .offset(y: Demo.canvas.height - 190)
+                    .offset(y: Demo.canvas.height - 164)
             }
             if let caption, stage.open[.endCard] == nil {
                 Text(caption)
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 22).padding(.vertical, 11)
+                    .padding(.horizontal, 26).padding(.vertical, 13)
                     .background(.black.opacity(0.62), in: Capsule())
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .offset(y: Demo.canvas.height - 128)
+                    .offset(y: Demo.canvas.height - 92)
             }
             if let opened = stage.open[.endCard] {
                 EndCard().appearing(opened, duration: 0.6)
@@ -487,11 +634,10 @@ private struct DemoFrame: View {
             Dock()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 8)
-            // Above every window, as the real one floats.
-            if let call = room.focused, room.calls.contains(where: \.inCall) {
-                Orb(color: Color(hex: call.agent.color), state: call.state, meter: room.meter(for: call))
-                    .frame(width: 52, height: 52)
-                    .position(Demo.floatingOrb)
+            if let opened = stage.open[.window] {
+                DeskWindowView(content: stage.window)
+                    .offset(x: Demo.windowOrigin.x, y: Demo.windowOrigin.y)
+                    .appearing(opened)
             }
             menuBar
             if let opened = stage.open[.panel] {
@@ -503,6 +649,8 @@ private struct DemoFrame: View {
                     .offset(x: Demo.panelOrigin.x, y: Demo.panelOrigin.y)
                     .appearing(opened)
             }
+            DemoIsland(room: room, change: island)
+                .frame(maxWidth: .infinity, alignment: .center)
             Cursor(sinceClick: stage.sinceClick)
                 .offset(x: stage.cursor.x, y: stage.cursor.y)
         }
@@ -559,17 +707,17 @@ private struct DemoFrame: View {
                 .frame(width: 28, height: 22)
                 .background(stage.open[.panel] == nil ? .clear : .white.opacity(0.22), in: RoundedRectangle(cornerRadius: 5))
             // Fixed width, so the Lair icon sits exactly at Demo.menuIcon.
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 Image(systemName: "battery.75percent")
                 Image(systemName: "wifi")
-                Text("Tue 10:24 AM")
+                Text("Tue 10:24 AM").fixedSize()
             }
             .frame(width: 150, alignment: .trailing)
         }
         .font(.system(size: 13))
         .foregroundStyle(.white.opacity(0.92))
         .padding(.leading, 18).padding(.trailing, 14)
-        .frame(width: Demo.canvas.width, height: 28)
+        .frame(width: Demo.canvas.width, height: Demo.notch.height)
         .background(.black.opacity(0.22))
     }
 }
@@ -590,6 +738,111 @@ private struct TrafficLights: View {
                 Circle().fill(color).frame(width: 12, height: 12)
             }
         }
+    }
+}
+
+/// The real island on a Mac with a notch. The app animates it from one shape to the next; still frames can't, so the
+/// old shape shrinks away while the new one grows out of the notch.
+private struct DemoIsland: View {
+    static let settling = 0.3
+    static let model: IslandModel = {
+        let model = IslandModel()
+        model.metrics = .init(notch: true, width: Demo.notch.width, height: Demo.notch.height, top: 0)
+        return model
+    }()
+
+    let room: Room
+    let change: (before: Room, elapsed: Double)?
+
+    var body: some View {
+        let progress = min(1, (change?.elapsed ?? Self.settling) / Self.settling)
+        let eased = 1 - pow(1 - progress, 3)
+        ZStack(alignment: .top) {
+            UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10, style: .continuous)
+                .fill(.black)
+                .frame(width: Demo.notch.width, height: Demo.notch.height)
+            if let change {
+                IslandView(room: change.before, model: Self.model)
+                    .scaleEffect(x: 1 - 0.15 * eased, y: 1 - 0.4 * eased, anchor: .top)
+                    .opacity(1 - eased)
+            }
+            IslandView(room: room, model: Self.model)
+                .scaleEffect(x: 0.85 + 0.15 * eased, y: 0.6 + 0.4 * eased, anchor: .top)
+                .opacity(min(1, eased * 1.6))
+        }
+    }
+}
+
+/// The one app window of the desktop: your editor, or a terminal with an agent in it.
+enum DeskWindow {
+    case editor, asking, answered, resumed, quitting
+
+    var title: String {
+        switch self {
+        case .editor: "TripsPage.tsx"
+        case .asking, .answered: "landing-page — omp"
+        case .resumed, .quitting: "trips — claude"
+        }
+    }
+
+    var lines: [String] {
+        switch self {
+        case .editor: [
+            "export function TripsPage({ trips }: Props) {",
+            "  const next = trips.filter((trip) => trip.start > today());",
+            "",
+            "  return (",
+            "    <Page title=\"Your trips\">",
+            "      {next.map((trip) => (",
+            "        <TripCard",
+            "          key={trip.id}",
+            "          title={trip.city}",
+            "          dates={formatRange(trip.start, trip.end)}",
+            "        />",
+            "      ))}",
+            "    </Page>",
+            "  );",
+            "}",
+        ]
+        case .asking: ["$ omp", "", "> Restyle the booking form", "", "• Read BookingForm.tsx", "• Read theme.css", "",
+                       "• lair: ask", "  What color should the Book button be?"]
+        case .answered: Self.asking.lines + ["  Blue", "", "• Edit BookingForm.tsx"]
+        case .resumed: ["$ claude --resume", "", "> Yes, go ahead.", "", "• The pull request is open.",
+                        "  https://github.com/example/trips/pull/42", "", "> "]
+        case .quitting: Self.resumed.lines.dropLast() + ["> /exit", "", "[Process completed]"]
+        }
+    }
+}
+
+private struct DeskWindowView: View {
+    let content: DeskWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(content.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) { TrafficLights() }
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(.white.opacity(0.06))
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(content.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line.isEmpty ? " " : line)
+                        .foregroundStyle(.white.opacity(line.hasPrefix(">") || line.hasPrefix("$") ? 0.95 : 0.68))
+                }
+            }
+            .font(.system(size: 15, design: .monospaced))
+            .padding(18)
+            Spacer(minLength: 0)
+        }
+        .frame(width: 700, height: 460, alignment: .top)
+        .background(Color(red: 0.09, green: 0.10, blue: 0.13))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.14)))
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.5), radius: 28, y: 14)
     }
 }
 
@@ -675,10 +928,11 @@ private struct EndCard: View {
                     .frame(width: 120, height: 120)
                     .clipShape(RoundedRectangle(cornerRadius: 27, style: .continuous))
                 Text("Lair").font(.system(size: 64, weight: .bold, design: .rounded))
-                Text("All your coding agents, by voice, side by side.\nSpeech stays on your Mac.")
+                Text("Your coding agents, out loud.\nFree and open source. Speech stays on your Mac.")
                     .font(.system(size: 22, design: .rounded))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.7))
+                Text("lair.hacklee.dev").font(.system(size: 26, weight: .semibold, design: .rounded))
             }
             .foregroundStyle(.white)
         }
