@@ -222,8 +222,13 @@ extension Room {
         }
     }
 
-    /// Puts the request in front of you three ways at once; the turn stays paused until `answer`.
-    private func ask(_ call: Call, to request: ApprovalRequest) async throws {
+    /// Puts the request in front of you on screen and out loud; the agent waits until `answer`.
+    func ask(_ call: Call, to request: ApprovalRequest) async throws {
+        if call.allowingAll || call.agent.approvals == .everything {
+            return settle(request, in: call, decision: .allowOnce, verdict: .allowed(action: request.summary))
+        }
+        // One at a time: replacing the first would leave the agent waiting for it forever.
+        guard call.pendingApproval == nil else { return call.approvalsWaiting.append(request) }
         call.pendingApproval = request
         releaseHold()
         Self.log.notice("\(call.id, privacy: .public): approval asked\(call.id == self.focusedID ? "" : " while not in focus", privacy: .public)")
@@ -232,14 +237,20 @@ extension Room {
         if call.id != focusedID {
             call.unread = true
             call.state = .waiting
-            announce(phrase(.needsOKElsewhere(agent: call.agent.name), in: call), for: call)
+            if !call.saidNeedsOK { announce(phrase(.needsOKElsewhere(agent: call.agent.name), in: call), for: call) }
+            call.saidNeedsOK = true
             return
         }
-        _ = try await say(phrase(.needsOK(agent: call.agent.name, action: request.spoken.lowercasedFirst,
-                                canAlwaysAllow: request.canAlwaysAllow), in: call), in: call)
+        _ = try await say(phrase(question(for: request, in: call), in: call), in: call)
         if call.pendingApproval?.id == request.id { call.state = .waiting }
         await speaker?.waitUntilDone()
         if call.pendingApproval?.id == request.id { listenForAnswer(in: call) }
+    }
+
+    /// The same kind of action again in a turn is only "And another?"; a new kind is always named.
+    func question(for request: ApprovalRequest, in call: Call) -> Phrase {
+        defer { call.lastAsked = request.spoken }
+        return call.lastAsked == request.spoken ? .anotherOK : .needsOK(action: request.spoken.lowercasedFirst)
     }
 
     /// The first answer wins, whether it comes by voice, the panel or the notification.
@@ -248,8 +259,34 @@ extension Room {
         call.pendingApproval = nil
         notifier.remove(request.id)
         let decision = decision == .allowAlways && !request.canAlwaysAllow ? .allowOnce : decision
-        let verdict = phrase(.approved(decision, action: request.summary), in: call)
-        call.lines.append(.init(role: .info, text: verdict))
+        settle(request, in: call, decision: decision, verdict: .approved(decision, action: request.summary))
+        guard !call.approvalsWaiting.isEmpty else { return }
+        let next = call.approvalsWaiting.removeFirst()
+        // With everything allowed, the rest are answered now, in order.
+        if call.allowingAll {
+            for request in [next] + call.approvalsWaiting {
+                settle(request, in: call, decision: .allowOnce, verdict: .allowed(action: request.summary))
+            }
+            call.approvalsWaiting = []
+            return
+        }
+        let turnID = call.turnID
+        Task {
+            guard call.inCall, call.turnID == turnID else { return }
+            try? await ask(call, to: next)
+        }
+    }
+
+    /// Yes to this request and every other one until the turn ends.
+    func allowAll(_ call: Call) {
+        guard call.pendingApproval != nil else { return }
+        call.allowingAll = true
+        call.lines.append(.init(role: .info, text: phrase(.allowingAll, in: call)))
+        answer(call, decision: .allowOnce)
+    }
+
+    private func settle(_ request: ApprovalRequest, in call: Call, decision: ApprovalDecision, verdict: Phrase) {
+        call.lines.append(.init(role: .info, text: phrase(verdict, in: call)))
         Self.log.notice("\(call.id, privacy: .public): approval answered, \(String(describing: decision), privacy: .public)")
         do {
             try call.session?.answer(request, decision: decision)

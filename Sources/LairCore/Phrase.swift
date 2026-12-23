@@ -3,7 +3,13 @@
 public enum Phrase: Equatable, Sendable {
     case done(agent: String)
     case needsOKElsewhere(agent: String)
-    case needsOK(agent: String, action: String, canAlwaysAllow: Bool)
+    /// In the agent's own voice, so without its name.
+    case needsOK(action: String)
+    /// The same kind of action again in one turn.
+    case anotherOK
+    case allowingAll
+    /// Allowed without asking, because you said so before.
+    case allowed(action: String)
     case sayYesOrNo(canAlwaysAllow: Bool)
     case approved(ApprovalDecision, action: String)
     case askingAgent(String)
@@ -36,8 +42,10 @@ public enum Phrase: Equatable, Sendable {
         switch self {
         case .done(let agent): "\(agent) is done."
         case .needsOKElsewhere(let agent): "\(agent) needs your OK."
-        case .needsOK(let agent, let action, let always):
-            "\(agent) needs your OK to \(action). Allow it?" + (always ? " Say yes, always, or no." : " Say yes or no.")
+        case .needsOK(let action): "OK to \(action)?"
+        case .anotherOK: "And another?"
+        case .allowingAll: "Everything is allowed until this turn ends."
+        case .allowed(let action): "Allowed: \(action)"
         case .sayYesOrNo(let always): "Sorry, say" + (always ? " yes, always, or no." : " yes or no.")
         case .approved(let decision, let action):
             switch decision {
@@ -71,9 +79,10 @@ public enum Phrase: Equatable, Sendable {
         switch self {
         case .done(let agent): "\(agent) a fini."
         case .needsOKElsewhere(let agent): "\(agent) a besoin de ton accord."
-        case .needsOK(let agent, _, let always):
-            "\(agent) a besoin de ton accord, c'est à l'écran. Tu autorises ? "
-                + (always ? "Dis oui, toujours ou non." : "Dis oui ou non.")
+        case .needsOK: "C'est à l'écran, tu autorises ?"
+        case .anotherOK: "Et encore une ?"
+        case .allowingAll: "Tout est autorisé jusqu'à la fin de ce tour."
+        case .allowed(let action): "Autorisé : \(action)"
         case .sayYesOrNo(let always): "Pardon, " + (always ? "dis oui, toujours ou non." : "dis oui ou non.")
         case .approved(let decision, let action):
             switch decision {

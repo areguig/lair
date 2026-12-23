@@ -60,7 +60,9 @@ extension Room {
     private func hearAnswer(in call: Call, from samples: [Float]) async {
         let heard = (try? await voice.transcribe(samples)) ?? ""
         guard call.pendingApproval != nil else { return }
-        if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
+        if SpokenAnswer.allowsAll(heard, language: call.agent.spokenLanguage) {
+            allowAll(call)
+        } else if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
             answer(call, decision: decision)
         } else {
             if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }

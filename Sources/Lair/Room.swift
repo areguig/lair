@@ -309,6 +309,7 @@ import os
     }
 
     func hangUp(_ call: Call) {
+        call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
