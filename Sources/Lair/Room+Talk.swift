@@ -17,7 +17,10 @@ extension Room {
         // Already listening for your answer: the key takes over, and letting go sends.
         if answering != nil, focused?.state == .listening { return answering = nil }
         // An agent waiting on your OK takes the answer, even if another one is in focus.
-        if focused?.state != .waiting, let waiting = calls.first(where: { $0.state == .waiting }) { focus(waiting) }
+        if focused?.state != .waiting, let waiting = calls.first(where: { $0.state == .waiting }) {
+            if waiting.askedBy != nil { waiting.focusBackTo = focusedID }
+            focus(waiting)
+        }
         guard let call = focused else { return show(hint: "Add an agent in Settings first.") }
         releaseHold()
         if !call.inCall { summon(call) }

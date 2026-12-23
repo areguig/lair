@@ -16,7 +16,7 @@ An agent understands these in its own language, set in Settings › Agents. Name
 
 ### Pass work on
 
-Say who first, then what.
+Or say it your way, anywhere in a sentence, such as “… and check with Echo”: the agent you're talking to asks Echo and tells you the answer. Settings › General turns that off.
 
 | Say | What happens |
 |---|---|
@@ -71,7 +71,7 @@ For this call. Settings › Agents has the usual length.
 
 ### Pass work on
 
-Say who first, then what.
+Or say it your way, anywhere in a sentence, such as “… and check with Echo”: the agent you're talking to asks Echo and tells you the answer. Settings › General turns that off.
 
 | Say | What happens |
 |---|---|

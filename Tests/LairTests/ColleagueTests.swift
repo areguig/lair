@@ -1,0 +1,180 @@
+import AgentKit
+import Foundation
+@testable import Lair
+import LairCore
+import LairMCP
+import Synchronization
+import Testing
+
+/// Answers each prompt with whatever `reply` sends, and remembers what it was asked.
+private final class ScriptedSession: AgentSession {
+    typealias Reply = @Sendable (String, AsyncThrowingStream<AgentReply, Error>.Continuation) -> Void
+    private let heard = Mutex<[String]>([])
+    private let current = Mutex<AsyncThrowingStream<AgentReply, Error>.Continuation?>(nil)
+    private let decisions = Mutex<[String]>([])
+    var prompts: [String] { heard.withLock { $0 } }
+    var answers: [String] { decisions.withLock { $0 } }
+    private let reply: Reply
+
+    init(_ reply: @escaping Reply) { self.reply = reply }
+
+    func ask(_ text: String) throws -> AgentTurn {
+        heard.withLock { $0.append(text) }
+        return AgentTurn { continuation in
+            current.withLock { $0 = continuation }
+            reply(text, continuation)
+        }
+    }
+    func answer(_ request: ApprovalRequest, decision: ApprovalDecision) throws { decisions.withLock { $0.append("\(request.id): \(decision)") } }
+    func say(_ text: String) { current.withLock { _ = $0?.yield(.text(text)) } }
+    func finish() { current.withLock { $0?.finish() } }
+    func interrupt() { finish() }
+    func stop() { finish() }
+}
+
+@MainActor struct ColleagueTests {
+    private let room: Room
+    private var atlas: Call { room.calls[0] }
+    private var iris: Call { room.calls[1] }
+    private let asker = ScriptedSession { _, _ in }
+
+    init() {
+        var config = LairConfig(agents: ["Atlas", "Iris", "Sage"].map {
+            AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
+        })
+        config.listenForAnswers = false
+        room = Room(config: config)
+        room.connect(atlas, to: asker)
+        atlas.turnID = UUID()
+        atlas.state = .thinking
+    }
+
+    private func wait(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(1)) }
+    }
+
+    private static let quick: ScriptedSession.Reply = { _, turn in
+        turn.yield(.text("An hour. "))
+        turn.yield(.text("Prices move."))
+        turn.finish()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theAnswerGoesBackToTheOneWhoAsked() async {
+        let session = ScriptedSession(Self.quick)
+        room.connect(iris, to: session)
+        let answer = await room.askAgent("iris", "How long should we cache prices?", from: "atlas")
+        #expect(answer == "Iris answered: An hour. Prices move.")
+        #expect(session.prompts.first?.contains("How long should we cache prices?") == true)
+        #expect(atlas.lines.map(\.text) == ["Asked Iris: How long should we cache prices?", "Iris answered: An hour. Prices move."])
+        #expect(iris.lines.first?.text == "Atlas asks: How long should we cache prices?")
+        // Nothing to catch up on: the asker tells you.
+        #expect(iris.state == .ready && !iris.unread && iris.unheard.isEmpty && iris.askedBy == nil)
+        #expect(room.focusedID == "atlas")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anAgentAnsweringAnotherCantAskAThird() async {
+        let session = ScriptedSession { _, _ in }
+        room.connect(iris, to: session)
+        room.connect(room.calls[2], to: ScriptedSession(Self.quick))
+        let first = Task { await room.askAgent("Iris", "Well?", from: "atlas") }
+        await wait { iris.turnID != nil }
+        #expect(await room.askAgent("Sage", "And you?", from: "iris").contains("can't ask a third"))
+        #expect(room.calls[2].lines.isEmpty)
+        session.say("Fine.")
+        session.finish()
+        #expect(await first.value == "Iris answered: Fine.")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func cuttingTheAskerOffStopsTheQuestion() async {
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        let asking = Task { await room.askAgent("Iris", "Well?", from: "atlas") }
+        await wait { iris.turnID != nil }
+        room.interrupt(atlas)
+        #expect(await asking.value == "The user moved on.")
+        #expect(iris.state == .ready && iris.askedBy == nil && iris.turnID == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func hangingUpTheAskerRefusesWhatTheOtherWaitedOn() async {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        let session = ScriptedSession { _, turn in turn.yield(.approval(request)) }
+        room.connect(iris, to: session)
+        let asking = Task { await room.askAgent("Iris", "Well?", from: "atlas") }
+        await wait { iris.pendingApproval != nil }
+        room.hangUp(atlas)
+        _ = await asking.value
+        #expect(session.answers == ["r: deny"] && iris.pendingApproval == nil && iris.state == .ready)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func stoppingTheOtherOneTellsTheAsker() async {
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        let asking = Task { await room.askAgent("Iris", "Well?", from: "atlas") }
+        await wait { iris.turnID != nil }
+        room.interrupt(iris)
+        #expect(await asking.value == "The user stopped Iris before it answered.")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSlowAnswerComesAsATurnOfItsOwn() async {
+        let session = ScriptedSession { _, _ in }
+        room.connect(iris, to: session)
+        let answer = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+        #expect(answer.contains("still working"))
+        // The asker's turn ends; the question goes on.
+        atlas.turnID = nil
+        atlas.state = .ready
+        #expect(iris.askedBy != nil)
+        session.say("Two days.")
+        session.finish()
+        await wait { !asker.prompts.isEmpty }
+        #expect(asker.prompts.first?.contains("Two days.") == true)
+        #expect(atlas.lines.contains { $0.text == "Iris answered: Two days." })
+        asker.finish()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anOKForTheOtherOneBringsYouBack() async {
+        let session = ScriptedSession { _, _ in }
+        room.connect(iris, to: session)
+        let asking = Task { await room.askAgent("Iris", "Well?", from: "atlas") }
+        await wait { iris.turnID != nil }
+        iris.focusBackTo = "atlas"
+        room.focus(iris)
+        session.say("Fine.")
+        session.finish()
+        _ = await asking.value
+        #expect(room.focusedID == "atlas")
+    }
+
+    @Test func whoCantBeAskedIsSaid() async {
+        room.connect(iris, to: ScriptedSession(Self.quick))
+        iris.state = .thinking
+        #expect(await room.askAgent("Iris", "Well?", from: "atlas").contains("busy"))
+        iris.state = .ready
+        iris.atKeyboard = "x"
+        #expect(await room.askAgent("Iris", "Well?", from: "atlas").contains("keyboard"))
+        iris.atKeyboard = nil
+        iris.agent.askable = false
+        #expect(await room.askAgent("Iris", "Well?", from: "atlas") == "You can't ask Iris. You can ask: Sage.")
+        #expect(await room.askAgent("Atlas", "Well?", from: "atlas").hasPrefix("You can't ask Atlas"))
+        iris.agent.askable = nil
+        room.agentsAskEachOther = false
+        #expect(await room.askAgent("Iris", "Well?", from: "atlas").contains("turned off"))
+        room.agentsAskEachOther = true
+        atlas.turnID = nil
+        #expect(await room.askAgent("Iris", "Well?", from: "atlas").contains("only ask while"))
+        #expect(iris.lines.isEmpty)
+    }
+
+    /// Only the tool's exact name: a command that merely mentions it still needs your OK.
+    @Test func onlyLairsOwnToolGoesWithoutAnOK() async throws {
+        let session = FakeSession()
+        room.connect(atlas, to: session)
+        atlas.turnID = UUID()
+        try await room.ask(atlas, to: ApprovalRequest(id: "tool", tool: ColleagueServer.approvalTitle, summary: "x"))
+        #expect(session.answers == ["tool: allowOnce"] && atlas.pendingApproval == nil)
+        for (id, title) in [("a", "$ \(ColleagueServer.approvalTitle) --name Iris; rm -rf ."), ("b", "ask_agent"), ("c", "execute")] {
+            try await room.ask(atlas, to: ApprovalRequest(id: id, tool: title, summary: title))
+            #expect(atlas.pendingApproval?.id == id)
+            atlas.pendingApproval = nil
+        }
+        #expect(session.answers.count == 1)
+    }
+}

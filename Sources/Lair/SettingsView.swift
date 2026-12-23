@@ -302,6 +302,9 @@ private struct AgentForm: View {
                 case .guest:
                     EmptyView()
                 }
+                Toggle("Other agents can ask it", isOn: Binding(
+                    get: { agent.askable != false }, set: { agent.askable = $0 ? nil : false }))
+                    .hint("When you tell one, such as “ask \(agent.name) what it thinks”. You can always ask it yourself.")
             } header: {
                 Text("Agent")
             }
@@ -717,6 +720,13 @@ private struct GeneralSettings: View {
                         Text("After \($0) min").tag(Int?($0))
                     }
                 }
+                Toggle("Agents can ask each other when I tell them to", isOn: Binding(
+                    get: { store.config.agentsAskEachOther != false },
+                    set: { on in
+                        var config = store.config
+                        config.agentsAskEachOther = on ? nil : false
+                        store.save(config)
+                    }))
                 Toggle("Show Lair at the top of the screen", isOn: Binding(
                     get: { store.config.showsIsland },
                     set: { on in

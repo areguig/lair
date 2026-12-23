@@ -73,4 +73,12 @@ import Testing
         #expect(prompt.contains("Echo, Claude. Tu ne peux pas les joindre toi-même."))
         #expect(prompt.hasSuffix("Ta personnalité, écrite par l'utilisateur :\nSèche et drôle."))
     }
+
+    @Test func onlyAnAgentWithTheToolIsToldAboutIt() {
+        for language in [Language.english, .french] {
+            let with = VoicePrompt.forCall(name: "Nova", soul: nil, others: ["Echo", "Sage"], askable: ["Echo"], language: language)
+            #expect(with.contains("ask_agent") && with.contains("Echo, Sage"))
+            #expect(!VoicePrompt.forCall(name: "Nova", soul: nil, others: ["Echo"], language: language).contains("ask_agent"))
+        }
+    }
 }

@@ -36,7 +36,10 @@ public struct VoiceGuide: Sendable {
                       ["\(other), how are you?", "Hey \(other), check the backups"],
                       ["\(other), comment ça va ?", "Bon, \(other), vérifie les sauvegardes"]),
             ].compactMap(\.self)),
-            Section(title: "Pass work on", note: "Say who first, then what.", entries: [
+            Section(title: "Pass work on", note: """
+                Or say it your way, anywhere in a sentence, such as “… and check with \(other)”: the agent you're talking to asks \
+                \(other) and tells you the answer. Settings › General turns that off.
+                """, entries: [
                 entry("\(other) answers you, knowing your last exchange", .passOn,
                       ["Ask \(other) to check it", "Tell \(other) to run the tests", "\(name), ask \(other) what it thinks"],
                       ["Demande à \(other) de vérifier", "Dis à \(other) de lancer les tests",

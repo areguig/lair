@@ -3,13 +3,20 @@ public enum VoicePrompt {
     /// The voice rules, plus who the agent is on this call: the name the user calls it, the other agents the user
     /// can reach through Lair and, when it has one, its soul. In French the whole text is French, not translated word
     /// for word, and it tells the agent to answer in French.
-    public static func forCall(name: String?, soul: String?, others: [String] = [],
+    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [String] = [],
                                answers: AgentConfig.Answers = .normal, language: Language = .english) -> String {
         var prompt = rules(answers, language)
         switch language {
         case .english:
             if let name, !name.isEmpty { prompt += "\n\nOn this call the user calls you \(name)." }
-            if !others.isEmpty {
+            if !askable.isEmpty {
+                prompt += """
+                    \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
+                    When the user asks you to check something with one of them, use the ask_agent tool, then tell the user \
+                    what it said, and your own view if that helps. You can ask: \(askable.joined(separator: ", ")). Only when \
+                    the user asks for it, never on your own. Don't say you're asking: Lair tells them.
+                    """
+            } else if !others.isEmpty {
                 // Without this, an agent asked to "send it to Claude" goes looking for a tool that doesn't exist.
                 prompt += """
                     \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
@@ -20,7 +27,15 @@ public enum VoicePrompt {
             if let soul { prompt += "\n\nYour personality, written by the user:\n\(soul)" }
         case .french:
             if let name, !name.isEmpty { prompt += "\n\nPendant cet appel, l'utilisateur t'appelle \(name)." }
-            if !others.isEmpty {
+            if !askable.isEmpty {
+                prompt += """
+                    \n\nL'utilisateur peut aussi parler à ces agents via Lair : \(others.joined(separator: ", ")). \
+                    Quand l'utilisateur te demande de voir quelque chose avec l'un d'eux, utilise l'outil ask_agent, puis \
+                    dis-lui ce qu'il a répondu, avec ton avis si c'est utile. Tu peux demander à : \
+                    \(askable.joined(separator: ", ")). Seulement quand l'utilisateur le demande, jamais de toi-même. \
+                    N'annonce pas que tu demandes : Lair le dit.
+                    """
+            } else if !others.isEmpty {
                 prompt += """
                     \n\nL'utilisateur peut aussi parler à ces agents via Lair : \(others.joined(separator: ", ")). \
                     Tu ne peux pas les joindre toi-même. Quand l'utilisateur dit « demande à <nom> … », Lair transmet \
@@ -77,6 +92,33 @@ public enum VoicePrompt {
             if let answered { prompt += "\n\(source): \"\(clipped(answered))\"" }
         }
         return prompt
+    }
+
+    /// Another agent's question, asked for the user.
+    public static func asked(_ question: String, by source: String, language: Language = .english) -> String {
+        switch language {
+        case .english: """
+            This one comes from \(source), another of the user's agents, because the user asked for your view. You won't be \
+            heard: \(source) reads your answer and tells the user. Answer in a few plain sentences, and don't ask questions back.
+
+            \(source): "\(question)"
+            """
+        case .french: """
+            Cette question vient de \(source), un autre agent de l'utilisateur, qui veut ton avis. On ne t'entendra pas : \
+            \(source) lit ta réponse et la transmet. Réponds en quelques phrases simples, sans poser de question en retour.
+
+            \(source) : « \(question) »
+            """
+        }
+    }
+
+    /// An answer that came once the asking agent had stopped waiting.
+    public static func lateAnswer(_ answer: String, to question: String, from target: String) -> String {
+        """
+        \(target) has now answered the question you asked it: "\(clipped(question, limit: 300))"
+        Its answer: "\(clipped(answer))"
+        Tell the user what it said, briefly.
+        """
     }
 
     /// What another agent answered for you, put before your next turn so you know.

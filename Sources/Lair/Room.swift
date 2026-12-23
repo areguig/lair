@@ -73,6 +73,9 @@ import os
         environment.map { AgentPreset.isInstalled(program, path: $0["PATH"]) }
     }
     @ObservationIgnored let notifier = ApprovalNotifier()
+    /// Whether an agent may ask another when you tell it to, and the server it does it through.
+    @ObservationIgnored var agentsAskEachOther: Bool
+    @ObservationIgnored weak var colleagueLink: ColleagueLink?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
 
     /// Shortest press that counts as speech, in 16 kHz samples.
@@ -82,6 +85,7 @@ import os
         calls = config.enabledAgents.map(Call.init)
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
+        agentsAskEachOther = config.agentsAskEachOther != false
         sendingPause = config.sendingPause
         quietMinutes = config.quietMinutes
         silent = config.isSilent
@@ -118,6 +122,7 @@ import os
         calls = next + calls.filter(\.stranger)
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
+        agentsAskEachOther = config.agentsAskEachOther != false
         sendingPause = config.sendingPause
         quietMinutes = config.quietMinutes
         sounds = config.soundSettings
@@ -244,8 +249,11 @@ import os
         do {
             try microphone.open()
             call.thinking = call.thinkingNextCall ?? call.agent.thinking
+            // Only ACP agents can be given a tool for the call, and only when there is someone to ask.
+            let colleagueAccess = call.agent.kind == .acp && !colleagues(of: call).isEmpty ? colleagueLink?.access(for: call.id) : nil
             let session = try SessionMaker(environment: environment)
-                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call.agent), reopening: reopening)
+                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, canAsk: colleagueAccess != nil), reopening: reopening,
+                         colleagues: colleagueAccess)
             Self.log.notice("""
                 \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
                 model \(call.agent.model ?? "default", privacy: .public)
@@ -304,13 +312,18 @@ import os
     }
 
     /// Hermes agents keep the identity they already have; local agents get their name and soul.
-    private func callPrompt(for agent: AgentConfig) -> String {
-        VoicePrompt.forCall(name: agent.name, soul: Souls.standard.soul(for: agent.id),
+    private func callPrompt(for call: Call, canAsk: Bool) -> String {
+        let agent = call.agent
+        return VoicePrompt.forCall(name: agent.name, soul: Souls.standard.soul(for: agent.id),
                             others: calls.filter { !$0.guest }.map(\.agent.name).filter { $0 != agent.name },
+                            askable: canAsk ? colleagues(of: call).map(\.agent.name) : [],
                             answers: agent.answers ?? .normal, language: agent.spokenLanguage)
     }
 
     func hangUp(_ call: Call) {
+        stopColleagues(of: call, askedIn: call.turnID)
+        call.askedBy = nil
+        colleagueLink?.revoke(call.id)
         call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)

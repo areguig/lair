@@ -121,6 +121,8 @@ extension Room {
                       typed: Bool = false, opening: Call.Line? = nil) async {
         let turnID = UUID()
         call.turnID = turnID
+        // Answering another agent: written down here, told to you by the one who asked.
+        let unheard = call.askedBy != nil
         call.unheard = []
         releaseHold()
         Self.log.notice("\(call.id, privacy: .public): \(opening == nil ? "turn sent" : "agent took a turn of its own", privacy: .public)")
@@ -147,7 +149,6 @@ extension Room {
                 """)
         }
         do {
-            guard let speaker else { return }
             // Text after an approval starts a new line, so the transcript reads in order.
             var answer: Int?
             var answered = false
@@ -158,6 +159,7 @@ extension Room {
                     call.lines[line].shown += Shown.place(piece, after: call.lines[line].text)
                     call.lines[line].text += piece.text
                 }
+                guard !unheard else { return }
                 for sentence in piece.sentences where try await say(sentence, in: call) && firstAudio == nil {
                     firstAudio = clock.now - start
                 }
@@ -191,13 +193,14 @@ extension Room {
             if !answered, opening == nil {
                 report(in: call, .init(role: .problem, text: phrase(.didntAnswer(agent: call.agent.name), in: call)))
             }
+            if unheard { return }
             if call.id == focusedID {
-                await speaker.waitUntilDone()
+                await speaker?.waitUntilDone()
                 listenAfter = answered && !typed
                 if silent, answered { readAfter = call.lines.last { $0.role == .agent && !$0.text.isEmpty }?.text }
             } else if !Task.isCancelled {
                 call.unread = true
-                speaker.play(.done)
+                speaker?.play(.done)
                 announce(phrase(.done(agent: call.agent.name), in: call), for: call)
             }
         } catch {
@@ -224,6 +227,8 @@ extension Room {
 
     /// Puts the request in front of you on screen and out loud; the agent waits until `answer`.
     func ask(_ call: Call, to request: ApprovalRequest) async throws {
+        // Lair's own tool: you asked for it, and Lair checks what it may do.
+        if request.tool == ColleagueServer.approvalTitle { return try call.session?.answer(request, decision: .allowOnce) ?? () }
         if call.allowingAll || call.agent.approvals == .everything {
             return settle(request, in: call, decision: .allowOnce, verdict: .allowed(action: request.summary))
         }
@@ -305,6 +310,8 @@ extension Room {
     func interrupt(_ call: Call) {
         Self.log.notice("\(call.id, privacy: .public): interrupted")
         if call.id == focusedID { stopSpeaking() }
+        stopColleagues(of: call, askedIn: call.turnID)
+        call.askedBy = nil
         call.turnID = nil
         call.turn?.cancel()
         call.session?.interrupt()

@@ -53,6 +53,11 @@ import os
         // Now you can hear it: the quiet starts here, not when the agent finished.
         didSet { if oldValue, !unread { quietSince = .now } }
     }
+    /// Another agent's turn that this call is answering a question for: it isn't heard, the asker tells you.
+    struct AskedBy: Equatable { let callID: String, turnID: UUID }
+    @ObservationIgnored var askedBy: AskedBy?
+    /// Who you were talking to when this call needed your OK for another agent's question.
+    @ObservationIgnored var focusBackTo: String?
     /// Model and thinking level, once the agent says.
     var details: String?
     /// Models the agent offers on this call, once it lists them.
