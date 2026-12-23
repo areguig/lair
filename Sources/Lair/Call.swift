@@ -41,6 +41,13 @@ import os
     /// You asked for the keyboard during a turn: it goes there once the call is free.
     var keyboardNext = false
     var pendingApproval: ApprovalRequest?
+    /// Requests that came while another was waiting for you, oldest first.
+    @ObservationIgnored var approvalsWaiting: [ApprovalRequest] = []
+    /// You said yes to everything until this turn ends.
+    @ObservationIgnored var allowingAll = false
+    /// The last action asked about out loud this turn, and whether "needs your OK" was said from the background.
+    @ObservationIgnored var lastAsked: String?
+    @ObservationIgnored var saidNeedsOK = false
     /// Finished or needs you while you were talking to someone else.
     var unread = false {
         // Now you can hear it: the quiet starts here, not when the agent finished.
@@ -59,7 +66,16 @@ import os
     @ObservationIgnored var session: (any AgentSession)?
     @ObservationIgnored var turn: Task<Void, Never>?
     /// Identifies the running turn, so an interrupted one can't reset the state of the next.
-    @ObservationIgnored var turnID: UUID?
+    @ObservationIgnored var turnID: UUID? {
+        // Everything about approvals lasts one turn, however it ends.
+        didSet {
+            guard turnID != oldValue else { return }
+            approvalsWaiting = []
+            allowingAll = false
+            lastAsked = nil
+            saidNeedsOK = false
+        }
+    }
     /// Turns the agent took by itself while the call was busy, oldest first; heard as soon as it's ready.
     @ObservationIgnored var ownTurnsWaiting: [AgentTurn] = []
     /// What other agents answered for this one while you talked to them; sent before its next turn.

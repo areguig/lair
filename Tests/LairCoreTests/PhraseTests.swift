@@ -6,10 +6,10 @@ import Testing
         func english(_ phrase: Phrase) -> String { phrase.text(in: .english) }
         #expect(english(.done(agent: "Nova")) == "Nova is done.")
         #expect(english(.needsOKElsewhere(agent: "Nova")) == "Nova needs your OK.")
-        #expect(english(.needsOK(agent: "Nova", action: "run the tests", canAlwaysAllow: false))
-            == "Nova needs your OK to run the tests. Allow it? Say yes or no.")
-        #expect(english(.needsOK(agent: "Nova", action: "run the tests", canAlwaysAllow: true))
-            == "Nova needs your OK to run the tests. Allow it? Say yes, always, or no.")
+        #expect(english(.needsOK(action: "run the tests")) == "OK to run the tests?")
+        #expect(english(.anotherOK) == "And another?")
+        #expect(english(.allowingAll) == "Everything is allowed until this turn ends.")
+        #expect(english(.allowed(action: "Edit a.txt")) == "Allowed: Edit a.txt")
         #expect(english(.sayYesOrNo(canAlwaysAllow: false)) == "Sorry, say yes or no.")
         #expect(english(.sayYesOrNo(canAlwaysAllow: true)) == "Sorry, say yes, always, or no.")
         #expect(english(.approved(.allowOnce, action: "Edit a.txt")) == "Allowed once: Edit a.txt")
@@ -52,9 +52,9 @@ import Testing
 
     /// The action is the agent's own English wording, which a French voice would mangle.
     @Test func aFrenchApprovalQuestionLeavesTheActionOnTheScreen() {
-        let line = Phrase.needsOK(agent: "Nova", action: "run the tests", canAlwaysAllow: true).text(in: .french)
-        #expect(line == "Nova a besoin de ton accord, c'est à l'écran. Tu autorises ? Dis oui, toujours ou non.")
-        #expect(Phrase.needsOK(agent: "Nova", action: "x", canAlwaysAllow: false).text(in: .french).hasSuffix("Dis oui ou non."))
+        #expect(Phrase.needsOK(action: "run the tests").text(in: .french) == "C'est à l'écran, tu autorises ?")
+        #expect(Phrase.anotherOK.text(in: .french) == "Et encore une ?")
+        #expect(Phrase.allowingAll.text(in: .french) == "Tout est autorisé jusqu'à la fin de ce tour.")
     }
 
     @Test func thinkingLevelsAreSaidInFrench() {

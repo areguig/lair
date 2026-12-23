@@ -16,6 +16,9 @@ import UserNotifications
     /// The choices of each question on screen, by call id, to turn a button back into its text.
     private var choices: [String: [String]] = [:]
 
+    /// The system's, which only an app has: asking for it in a test or a snapshot crashes.
+    private var center: UNUserNotificationCenter? { Bundle.main.bundleURL.pathExtension == "app" ? .current() : nil }
+
     /// Called with the request id and the decision.
     var onAnswer: ((String, ApprovalDecision) -> Void)?
     /// Called with the request id when the notification itself is clicked.
@@ -24,7 +27,7 @@ import UserNotifications
     var onReply: ((String, String) -> Void)?
 
     func setUp() async {
-        let center = UNUserNotificationCenter.current()
+        guard let center else { return }
         center.delegate = self
         let allow = UNNotificationAction(identifier: Self.allow, title: "Allow")
         let always = UNNotificationAction(identifier: Self.always, title: "Always Allow")
@@ -48,15 +51,16 @@ import UserNotifications
         return UNNotificationCategory(identifier: id, actions: buttons + [field], intentIdentifiers: [])
     }
 
+    /// Silent, and only once you've had time to answer by voice or on screen: `remove` calls it off.
     func post(_ request: ApprovalRequest, from agent: String) {
         let content = UNMutableNotificationContent()
         content.title = "\(agent) needs your OK"
         content.body = request.summary
         content.subtitle = request.tool
         content.categoryIdentifier = request.canAlwaysAllow ? Self.alwaysCategory : Self.category
-        content.sound = .default
         content.interruptionLevel = .timeSensitive
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: request.id, content: content, trigger: nil))
+        let later = UNTimeIntervalNotificationTrigger(timeInterval: 8, repeats: false)
+        center?.add(UNNotificationRequest(identifier: request.id, content: content, trigger: later))
     }
 
     /// A guest's question, answered by typing in the notification; `id` is the asking call's.
@@ -70,19 +74,18 @@ import UserNotifications
             self.choices[id] = choices
             let category = Self.questionCategory(id: Self.question + "-" + id, choices: choices)
             let others = self.choices.keys.map { Self.questionCategory(id: Self.question + "-" + $0, choices: self.choices[$0]!) }
-            UNUserNotificationCenter.current().setNotificationCategories(Set(fixed + others + [category]))
+            center?.setNotificationCategories(Set(fixed + others + [category]))
             content.categoryIdentifier = category.identifier
         }
         content.sound = .default
         content.interruptionLevel = .timeSensitive
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        center?.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
     func remove(_ requestID: String) {
         choices[requestID] = nil
-        let center = UNUserNotificationCenter.current()
-        center.removeDeliveredNotifications(withIdentifiers: [requestID])
-        center.removePendingNotificationRequests(withIdentifiers: [requestID])
+        center?.removeDeliveredNotifications(withIdentifiers: [requestID])
+        center?.removePendingNotificationRequests(withIdentifiers: [requestID])
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
