@@ -10,11 +10,11 @@ struct VoiceGuideView: View {
     private var language: Language { picked.flatMap { languages.contains($0) ? $0 : nil } ?? languages.first ?? .english }
 
     var body: some View {
-        let names = agents.map(\.name).filter { !$0.isEmpty }
-        let guide = VoiceGuide(language: language, name: names.first ?? "Nova", other: names.dropFirst().first ?? "Echo")
+        let guide = VoiceGuide(language: language, agents: agents.map(\.name))
         Form {
             Section {
                 Text(VoiceGuide.intro).foregroundStyle(.secondary)
+                if let missing = guide.missing { Text(missing).foregroundStyle(.secondary) }
                 if languages.count > 1 {
                     Picker("Language", selection: Binding(get: { language }, set: { picked = $0 })) {
                         ForEach(languages, id: \.self) { Text($0.label).tag($0) }

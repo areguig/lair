@@ -4,7 +4,7 @@ import Testing
 
 struct VoiceGuideTests {
     private func entries(_ language: Language, name: String = "Nova", other: String = "Echo") -> [VoiceGuide.Entry] {
-        VoiceGuide(language: language, name: name, other: other).sections.flatMap(\.entries)
+        VoiceGuide(language: language, agents: [name, other]).sections.flatMap(\.entries)
     }
 
     /// In the order Lair tries them on a call.
@@ -35,6 +35,25 @@ struct VoiceGuideTests {
     @Test(arguments: [Language.english, .french]) func everyCommandPhraseIsInTheList(_ language: Language) {
         let listed = Set(entries(language).flatMap(\.sentences).map(VoiceCommand.key))
         #expect(Set(VoiceCommand.phrases(in: language).keys).subtracting(listed).isEmpty)
+    }
+
+    /// Alone, empty, or twice the same name: there is nobody else to talk to, so nobody is made up.
+    @Test(arguments: [Language.english, .french], [["Nova"], [], ["Nova", " "], ["Nova", "nova"]])
+    func withoutASecondAgentNothingNamesOne(_ language: Language, _ agents: [String]) {
+        let guide = VoiceGuide(language: language, agents: agents)
+        #expect(guide.missing != nil)
+        #expect(guide.sections.first?.title == "When an agent needs your OK")
+        for entry in guide.sections.flatMap(\.entries) {
+            #expect(entry.action != .talk && entry.action != .passOn)
+            #expect(!(entry.sentences + [entry.does]).contains { $0.contains("Echo") || $0.contains("Nova") })
+        }
+    }
+
+    @Test func withTwoAgentsTheExamplesUseTheirNames() {
+        let guide = VoiceGuide(language: .english, agents: ["Nova", "nova", "Sage", "Echo"])
+        #expect(guide.missing == nil)
+        #expect(guide.sections.prefix(2).map(\.title) == ["Switch agents", "Pass work on"])
+        #expect(guide.sections[1].entries[0].sentences.contains("Nova, ask Sage what it thinks"))
     }
 
     @Test func theDocsPageMatchesTheList() throws {
