@@ -352,8 +352,8 @@ struct MenuBarIcon: View {
         func agent(_ id: String, _ name: String, _ preset: AgentPreset, _ color: String) -> AgentConfig {
             AgentConfig(id: id, name: name, preset: preset, voice: Voices.defaultName(), color: color, directory: "~")
         }
-        return [agent("claude", "Claude", .claude, palette[0]), agent("cypher", "Cypher", .claude, palette[1]),
-                agent("reno", "Reno", .claude, palette[2]), agent("lair", "Lair", .claude, palette[3]),
+        return [agent("claude", "Claude", .claude, palette[0]), agent("nova", "Nova", .claude, palette[1]),
+                agent("sage", "Sage", .claude, palette[2]), agent("lair", "Lair", .claude, palette[3]),
                 agent("copilot", "Copilot", .copilot, palette[4]), agent("opencode", "opencode", .opencode, palette[5]),
                 agent("codex", "Codex", .codex, "#10A37F"), agent("pi", "pi ACP", .omp, "#8E8E93")]
     }
