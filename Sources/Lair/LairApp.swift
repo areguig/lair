@@ -55,14 +55,14 @@ struct LairApp: App {
             RunLoop.main.run()
         }
         if let i = CommandLine.arguments.firstIndex(of: "--demo-frame"), i + 2 < CommandLine.arguments.count {
-            let times = CommandLine.arguments[i + 1].split(separator: ",").compactMap { Double($0) }
+            let times = CommandLine.arguments[i + 1]
             let folder = URL(fileURLWithPath: CommandLine.arguments[i + 2])
             Task { @MainActor in
                 do {
-                    try await Demo.writeFrames(at: times, into: folder)
+                    try await Demo.writeFrames(at: Demo.frameTimes(times), into: folder)
                     exit(0)
                 } catch {
-                    print("Demo frame failed: \(error)")
+                    print("Demo frame failed: \(error.localizedDescription)")
                     exit(1)
                 }
             }

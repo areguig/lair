@@ -79,4 +79,37 @@ struct PocketLeftoverTests {
         #expect(PocketServer.executablePath(of: getpid()) != nil)
         #expect(PocketServer.executablePath(of: 999_999) == nil)
     }
+
+    @Test func anEngineThatIsntTheAppsKeepsItsRecordApart() {
+        let app = URL(fileURLWithPath: "/Applications/Lair.app"), home = URL(fileURLWithPath: "/tmp/home")
+        #expect(PocketServer.pidFolder(for: binary, app: app, home: home) == home)
+        let demo = PocketServer.pidFolder(for: URL(fileURLWithPath: "/tmp/demo/pocket-tts"), app: app, home: home)
+        let other = PocketServer.pidFolder(for: URL(fileURLWithPath: "/tmp/other/pocket-tts"), app: app, home: home)
+        #expect(demo != home && other != home && demo != other)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func startingAndStoppingADemoLeavesTheAppsRecordAlone() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = folder.appending(path: "pocket-tts")
+        try Data("#!/bin/sh\nexec sleep 30\n".utf8).write(to: engine)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: engine.path)
+        let app = URL(fileURLWithPath: "/nowhere/Lair.app"), home = folder.appending(path: "home", directoryHint: .isDirectory)
+        let appRecord = PocketServer.pidFile(model: "english", in: home)
+        try PocketServer.write(pid: 1234, to: appRecord)
+        let demoRecord = PocketServer.pidFile(model: "english", in: PocketServer.pidFolder(for: engine, app: app, home: home))
+
+        let server = PocketServer(model: "english", defaultVoice: "anna", timeout: .seconds(20), app: app,
+                                  environment: ["LAIR_POCKET_TTS": engine.path], home: home)
+        let starting = Task { try await server.ensureRunning() }
+        while PocketServer.readPid(from: demoRecord) == nil, !Task.isCancelled { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(PocketServer.readPid(from: demoRecord) != nil)
+        #expect(PocketServer.readPid(from: appRecord) == 1234)
+        // Until it's registered, stopping can't reach it: the start ends it instead.
+        server.stop()
+        _ = await starting.result
+        #expect(PocketServer.readPid(from: demoRecord) == nil)
+        #expect(PocketServer.readPid(from: appRecord) == 1234)
+    }
 }

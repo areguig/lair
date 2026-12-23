@@ -224,7 +224,7 @@ import SwiftUI
             let time = Double(frame) / Double(fps)
             guard let image = render(script, at: time), let pool = adaptor.pixelBufferPool,
                   let buffer = pixelBuffer(from: image, pool: pool)
-            else { continue }
+            else { throw FrameError.notDrawn(time) }
             while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
             adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)))
             if frame % (fps * 5) == 0 { print("frame \(frame)/\(frames)") }
@@ -232,6 +232,34 @@ import SwiftUI
         input.markAsFinished()
         await writer.finishWriting()
         if let error = writer.error { throw error }
+    }
+
+    enum FrameError: LocalizedError, Equatable {
+        case notTimes(String)
+        case pastTheEnd([Double], length: Double)
+        case notDrawn(Double)
+
+        var errorDescription: String? {
+            switch self {
+            case .notTimes(let text): "“\(text)” isn't a list of seconds, such as 3,12.5"
+            case .pastTheEnd(let times, let length): "\(times.map { "\($0)" }.joined(separator: ", ")) s is past the end, at \(length) s"
+            case .notDrawn(let time): "couldn't draw the frame at \(time) s"
+            }
+        }
+    }
+
+    /// The seconds in "3,12.5"; one bad entry refuses them all, before the slow part starts.
+    static func frameTimes(_ text: String) throws -> [Double] {
+        try text.split(separator: ",", omittingEmptySubsequences: false).map {
+            guard let time = Double($0.trimmingCharacters(in: .whitespaces)), time.isFinite, time >= 0
+            else { throw FrameError.notTimes(text) }
+            return time
+        }
+    }
+
+    static func check(_ times: [Double], length: Double) throws {
+        let late = times.filter { $0 > length }
+        if !late.isEmpty { throw FrameError.pastTheEnd(late, length: length) }
     }
 
     /// `Lair --demo-frame <seconds>[,<seconds>…] <folder>`: stills, to check scenes without rendering the video.
@@ -242,11 +270,13 @@ import SwiftUI
         let script = Script(voice: voice)
         try await story(script)
         print(script.outline)
+        try check(times, length: script.time)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for time in times where time <= script.time {
-            guard let image = render(script, at: time) else { continue }
-            try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
-                .write(to: folder.appending(path: String(format: "%05.1f.png", time)))
+        for time in times {
+            guard let image = render(script, at: time),
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            else { throw FrameError.notDrawn(time) }
+            try png.write(to: folder.appending(path: String(format: "%05.1f.png", time)))
         }
     }
 

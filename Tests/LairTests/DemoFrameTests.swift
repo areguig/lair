@@ -1,0 +1,19 @@
+@testable import Lair
+import Testing
+
+@MainActor struct DemoFrameTests {
+    @Test func readsOneOrSeveralTimes() throws {
+        #expect(try Demo.frameTimes("3") == [3])
+        #expect(try Demo.frameTimes("0,12.5, 40") == [0, 12.5, 40])
+    }
+
+    @Test(arguments: ["", "abc", "3,abc", "3,,5", "3,", "-1", "nan", "inf", "3;5"])
+    func oneBadTimeRefusesThemAll(_ text: String) {
+        #expect(throws: Demo.FrameError.notTimes(text)) { try Demo.frameTimes(text) }
+    }
+
+    @Test func aTimePastTheEndIsAnError() throws {
+        try Demo.check([0, 60, 118], length: 118)
+        #expect(throws: Demo.FrameError.pastTheEnd([118.5, 200], length: 118)) { try Demo.check([3, 118.5, 200], length: 118) }
+    }
+}
