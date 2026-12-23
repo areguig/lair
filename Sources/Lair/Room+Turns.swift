@@ -258,6 +258,12 @@ extension Room {
         guard let request = call.pendingApproval else { return }
         call.pendingApproval = nil
         notifier.remove(request.id)
+        // Clicked while Lair was listening for it: what you were saying isn't for the next request.
+        if call.state == .listening {
+            _ = try? microphone.stopCapture()
+            call.state = .thinking
+        }
+        if answering?.callID == call.id { answering = nil }
         let decision = decision == .allowAlways && !request.canAlwaysAllow ? .allowOnce : decision
         settle(request, in: call, decision: decision, verdict: .approved(decision, action: request.summary))
         guard !call.approvalsWaiting.isEmpty else { return }

@@ -107,4 +107,41 @@ import Testing
         call.turnID = UUID()
         #expect(room.question(for: request("d", spoken: "Edit a file"), in: call) == .needsOK(action: "edit a file"))
     }
+
+    /// You click while your spoken answer is still being written down: it was for the first request, not the next.
+    @Test(.timeLimit(.minutes(1)), arguments: ["Yes.", "Yes to all.", "No.", "Hmm."])
+    func aLateSpokenAnswerNeverReachesTheNextRequest(heard: String) async throws {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        room.transcriber = { _ in
+            start.yield()
+            for await _ in gate { break }
+            return heard
+        }
+        for id in ["a", "b", "c"] { try await room.ask(call, to: request(id)) }
+        let hearing = Task { await room.hearAnswer(in: call, from: []) }
+        for await _ in started { break }
+        room.answer(call, decision: .allowOnce)
+        await wait { call.pendingApproval != nil }
+        open.yield()
+        await hearing.value
+        #expect(call.pendingApproval?.id == "b" && !call.allowingAll)
+        #expect(session.answers == ["a: allowOnce"])
+    }
+
+    @Test func aSpokenAnswerSettlesTheRequestItWasFor() async throws {
+        room.transcriber = { _ in "Yes to all." }
+        try await room.ask(call, to: request("a"))
+        await room.hearAnswer(in: call, from: [])
+        #expect(session.answers == ["a: allowOnce"] && call.allowingAll)
+    }
+
+    /// Clicking while Lair listens for the answer ends the listening, so what you were saying isn't sent for the next one.
+    @Test func answeringWhileListeningStopsListening() async throws {
+        try await room.ask(call, to: request("a"))
+        call.state = .listening
+        room.answering = .init(callID: call.id, since: .now)
+        room.answer(call, decision: .allowOnce)
+        #expect(call.state == .thinking && room.answering == nil)
+    }
 }
