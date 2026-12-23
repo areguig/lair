@@ -13,7 +13,8 @@ public enum VoicePrompt {
                 prompt += """
                     \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
                     When the user asks you to check something with one of them, use the ask_agent tool, then tell the user \
-                    what it said, and your own view if that helps. You can ask: \(askable.joined(separator: ", ")). Only when \
+                    the gist of what it said in a sentence or two, and your own view if that helps. Names are often misheard: \
+                    when one is close to an agent's, take it as that agent without asking. You can ask: \(askable.joined(separator: ", ")). Only when \
                     the user asks for it, never on your own. Don't say you're asking: Lair tells them.
                     """
             } else if !others.isEmpty {
@@ -31,7 +32,8 @@ public enum VoicePrompt {
                 prompt += """
                     \n\nL'utilisateur peut aussi parler à ces agents via Lair : \(others.joined(separator: ", ")). \
                     Quand l'utilisateur te demande de voir quelque chose avec l'un d'eux, utilise l'outil ask_agent, puis \
-                    dis-lui ce qu'il a répondu, avec ton avis si c'est utile. Tu peux demander à : \
+                    dis-lui l'essentiel de sa réponse en une ou deux phrases, avec ton avis si c'est utile. Les noms sont \
+                    souvent mal entendus : si l'un ressemble à celui d'un agent, c'est lui, sans demander. Tu peux demander à : \
                     \(askable.joined(separator: ", ")). Seulement quand l'utilisateur le demande, jamais de toi-même. \
                     N'annonce pas que tu demandes : Lair le dit.
                     """

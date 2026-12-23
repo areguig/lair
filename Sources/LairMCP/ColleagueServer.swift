@@ -11,15 +11,15 @@ public struct ColleagueServer: Sendable {
     static let tool = Tool(
         name: "ask_agent",
         description: """
-            Ask another of the user's agents a question, through Lair, and get its answer. Use it only when the user asks \
-            you to ask, check with or pass something to that agent, never on your own. The other agent hasn't heard this \
-            conversation, so write a complete question with what it needs to know. It can take a while.
+            Say something to another of the user's agents, through Lair, and get its answer: a question, or whatever the user \
+            wants it told. Use it only when the user asks you to ask, tell, check with or pass something to that agent, never \
+            on your own. The other agent hasn't heard this conversation, so include what it needs to know. It can take a while.
             """,
         inputSchema: .object([
             "type": "object",
             "properties": .object([
                 "name": .object(["type": "string", "description": "The agent's name, as the user says it."]),
-                "question": .object(["type": "string", "description": "The full question."]),
+                "question": .object(["type": "string", "description": "What to say to it, complete: the question, or the message itself, such as the joke when asked to tell it a joke."]),
             ]),
             "required": .array(["name", "question"]),
         ]))
