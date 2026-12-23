@@ -322,7 +322,7 @@ import os
     }
 
     func hangUp(_ call: Call) {
-        stopColleagues(of: call, askedIn: call.turnID)
+        stopAllColleagues(of: call)
         call.askedBy = nil
         colleagueLink?.revoke(call.id)
         call.approvalsWaiting = []

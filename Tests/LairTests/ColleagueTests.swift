@@ -105,6 +105,32 @@ private final class ScriptedSession: AgentSession {
         #expect(session.answers == ["r: deny"] && iris.pendingApproval == nil && iris.state == .ready)
     }
 
+    /// The asker stopped waiting and its turn is over, but the other one is still at it.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func hangingUpLaterStillStopsTheOtherOne(_ newTurn: Bool) async {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        let session = ScriptedSession { _, turn in turn.yield(.approval(request)) }
+        room.connect(iris, to: session)
+        let answer = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+        #expect(answer.contains("still working"))
+        atlas.turnID = newTurn ? UUID() : nil
+        atlas.state = .ready
+        await wait { iris.pendingApproval != nil }
+        room.hangUp(atlas)
+        #expect(session.answers == ["r: deny"] && iris.pendingApproval == nil)
+        #expect(iris.state == .ready && iris.turnID == nil && iris.askedBy == nil)
+        #expect(iris.inCall)
+    }
+
+    /// Cutting off what the asker says next isn't about the question it asked before.
+    @Test(.timeLimit(.minutes(1))) func cuttingOffALaterTurnLeavesTheQuestionRunning() async {
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        _ = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+        atlas.turnID = UUID()
+        room.interrupt(atlas)
+        #expect(iris.askedBy != nil && iris.turnID != nil)
+        room.hangUp(atlas)
+    }
+
     @Test(.timeLimit(.minutes(1))) func stoppingTheOtherOneTellsTheAsker() async {
         room.connect(iris, to: ScriptedSession { _, _ in })
         let asking = Task { await room.askAgent("Iris", "Well?", from: "atlas") }

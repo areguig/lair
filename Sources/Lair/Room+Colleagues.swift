@@ -108,10 +108,19 @@ extension Room {
         }
     }
 
-    /// You cut off or hung up on the agent that asked: nobody is waiting for the answer any more.
+    /// You cut off the agent that asked: nobody is waiting for what it asked in that turn any more.
     func stopColleagues(of source: Call, askedIn turnID: UUID?) {
         guard let turnID else { return }
-        for call in calls where call.askedBy == .init(callID: source.id, turnID: turnID) {
+        stopColleagues { $0 == .init(callID: source.id, turnID: turnID) }
+    }
+
+    /// You hung up on the agent that asked: that ends all it asked in the call, also what outlasted the turn.
+    func stopAllColleagues(of source: Call) {
+        stopColleagues { $0.callID == source.id }
+    }
+
+    private func stopColleagues(where asked: (Call.AskedBy) -> Bool) {
+        for call in calls where call.askedBy.map(asked) == true {
             if call.pendingApproval != nil { answer(call, decision: .deny) }
             interrupt(call)
         }
