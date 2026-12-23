@@ -7,12 +7,18 @@ public enum Addressing {
         return (name, String(rest))
     }
 
+    /// What people say before getting to the point, in either language: "Uh, so Echo, …".
+    private static let openers: Set<String> = ["hey", "ok", "okay", "uh", "um", "hmm", "oh", "so", "well", "just",
+                                               "euh", "hum", "bon", "ben", "alors", "donc"]
+
     static func withoutGreeting(_ text: String) -> Substring {
         var trimmed = Substring(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        for greeting in ["hey ", "ok ", "okay "] where trimmed.lowercased().hasPrefix(greeting) {
-            trimmed = trimmed.dropFirst(greeting.count)
+        while true {
+            let word = trimmed.prefix { $0.isLetter }
+            let rest = trimmed.dropFirst(word.count).drop { !$0.isLetter && !$0.isNumber }
+            guard openers.contains(word.lowercased()), !rest.isEmpty else { return trimmed }
+            trimmed = rest
         }
-        return trimmed
     }
 
     /// The name the text starts with and what follows it, punctuation dropped; `rest` may be empty.
@@ -24,18 +30,58 @@ public enum Addressing {
         where text.lowercased().hasPrefix(name.lowercased()) {
             let after = text.dropFirst(name.count)
             // The name must stand alone: "Echoes fade…" is not addressed to Echo.
-            if let next = after.first, next.isLetter || next.isNumber { continue }
+            // Nor is "Echo's idea is better".
+            if goesOn(after) { continue }
             return (name, after.drop { !$0.isLetter && !$0.isNumber })
         }
+        if let pieces = nameInPieces(in: text, names: names) { return pieces }
         // Speech recognition spells a name the way it sounds: "Saige" for Sage, "Cloud" for Claude.
         // Only a capitalized word counts, and at the start only before a pause: "Cloudy today" isn't Claude.
         let word = text.prefix { $0.isLetter }
         let after = text.dropFirst(word.count)
-        guard word.count >= 3, word.first?.isUppercase == true, after.first?.isNumber != true,
-              midSentence || after.first.map(",.!?:;".contains) == true,
-              let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word) })
+        if word.count >= 3, word.first?.isUppercase == true, after.first?.isNumber != true,
+           midSentence || startsWithAPause(after),
+           let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word) }) {
+            return (name, after.drop { !$0.isLetter && !$0.isNumber })
+        }
+        // …or in two words, "Lay Na" for Lena. Both need a capital, or "Cool it, …" would be Claude.
+        guard after.first == " " else { return nil }
+        let second = after.dropFirst().prefix { $0.isLetter }
+        let end = after.dropFirst(1 + second.count)
+        guard word.first?.isUppercase == true, second.first?.isUppercase == true, startsWithAPause(end),
+              let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word + second) })
         else { return nil }
-        return (name, after.drop { !$0.isLetter && !$0.isNumber })
+        return (name, end.drop { !$0.isLetter && !$0.isNumber })
+    }
+
+    /// The word before `text` isn't finished: "Echo" in "Echoes" or "Echo's".
+    private static func goesOn(_ text: Substring) -> Bool {
+        text.first.map { $0.isLetter || $0.isNumber || $0 == "'" || $0 == "\u{2019}" } == true
+    }
+
+    private static func startsWithAPause(_ text: Substring) -> Bool {
+        text.first.map(",.!?:;".contains) == true
+    }
+
+    /// A name whose letters are all there, cut in other places: "open code" for opencode, "OpenCode" for Open Code,
+    /// "B B X" or "B.B.X." for BBX.
+    private static func nameInPieces(in text: Substring, names: [String]) -> (name: String, rest: Substring)? {
+        let squeezed = names.map { ($0, $0.lowercased().filter { $0.isLetter || $0.isNumber }) }
+            .filter { !$0.1.isEmpty }.sorted { $0.1.count > $1.1.count }
+        for (name, letters) in squeezed {
+            var rest = text, heard = ""
+            while true {
+                let word = rest.prefix { $0.isLetter || $0.isNumber }
+                heard += word.lowercased()
+                rest = rest.dropFirst(word.count)
+                guard !word.isEmpty, letters.hasPrefix(heard) else { break }
+                if heard == letters, !goesOn(rest) { return (name, rest.drop { !$0.isLetter && !$0.isNumber }) }
+                // Pieces are a space or a hyphen apart; only letters said one by one take a full stop.
+                if word.count == 1, rest.first == "." { rest = rest.dropFirst() }
+                if rest.first == " " || rest.first == "-" { rest = rest.dropFirst() }
+            }
+        }
+        return nil
     }
 
     /// Soundex, with the first letter coded like the rest so C and S or K sound alike.

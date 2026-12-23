@@ -36,6 +36,26 @@ struct RelayTests {
         #expect(Relay.parse("Sage, ask Cloud about teeth.", names: names)?.target == "Claude")
     }
 
+    // Heard on 2026-12-23, when none of these was passed on.
+    @Test func passesOnANameHeardInPieces() {
+        let names = ["Claude", "opencode", "BBX"]
+        #expect(Relay.parse("Ask open code to tell me a joke.", names: names)?.target == "opencode")
+        #expect(Relay.parse("Open code, ask Claude what he thinks.", names: names)?.source == "opencode")
+        #expect(Relay.parse("Uh just ask uh BBX joke.", names: names)?.target == "BBX")
+        #expect(Relay.parse("Claude, can you please ask B B X about it?", names: names)?.target == "BBX")
+        #expect(Relay.parse("Ask open code.", names: names) == nil)
+        #expect(Relay.parse("Ask open source people about it", names: names) == nil)
+    }
+
+    @Test func passesOnInFrench() {
+        #expect(Relay.parse("Demande à Echo ce qu'il en pense.", names: names)?.target == "Echo")
+        #expect(Relay.parse("Nova, demande à Claude de vérifier.", names: names)
+            == Relay(source: "Nova", target: "Claude", words: "Nova, demande à Claude de vérifier."))
+        #expect(Relay.parse("Euh, dis à Echo de lancer les tests.", names: names)?.target == "Echo")
+        #expect(Relay.parse("Tu peux demander à Echo si c'est prêt ?", names: names)?.target == "Echo")
+        #expect(Relay.parse("Demande à l'équipe ce qu'elle en pense.", names: names) == nil)
+    }
+
     @Test func aLowercaseWordAfterAskIsNotAName() {
         #expect(Relay.parse("ask cloud support about it", names: ["Claude"]) == nil)
     }
