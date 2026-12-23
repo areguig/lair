@@ -14,7 +14,7 @@ Free and open source. All speech runs on your Mac.
 </div>
 
 <p align="center">
-  <a href="https://lair.hacklee.dev/#demo"><img src="site/img/demo-loop.webp" width="100%" alt="Asking an agent to fix a bug by voice from the notch, then giving it the OK to open a pull request"></a><br>
+  <a href="https://lair.hacklee.dev/#demo"><img src="site/img/demo-loop.webp" width="100%" alt="Talking to three agents in a row from the notch, in English and French, switching by saying a name"></a><br>
   <a href="https://lair.hacklee.dev/#demo">Watch the full demo, with sound</a>
 </p>
 
