@@ -32,6 +32,7 @@ import Testing
         }
     }
 
+    /// In the list only: agents on a call learn it on their next one, as Settings says.
     @Test func aNewRoleShowsWithoutANewCall() {
         let room = room(role: nil)
         room.connect(room.calls[0], to: FakeSession())
