@@ -26,6 +26,7 @@ Lair keeps its settings in `~/.config/lair/config.json`. **Settings…** in the 
 | `kind` | `acp` for an agent on this Mac, `hermes` for a remote Hermes |
 | `preset` | `claude`, `codex`, `copilot`, `opencode`, `omp` or `hermes` |
 | `command` | The command of an ACP agent that isn't a preset, such as `["my-agent", "--acp"]` |
+| `role` | What the agent is for, in a word or two, such as `Security`: shown under its name, and known to the agents that can ask it |
 | `color` | The agent's color, as `#RRGGBB` |
 | `language` | `en` or `fr`: the language the agent speaks and is understood in; unset means English |
 | `voice` | A Pocket TTS voice for the agent's language: English such as `fantine` (the default), `alba`, `george` or `jane`; French `estelle` (the default), `eve` or `charles`. Settings lists them all. An unknown name, or one from the other language, uses the language's default |

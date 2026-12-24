@@ -213,6 +213,9 @@ private struct AgentForm: View {
                     TextField("Name", text: $agent.name, prompt: Text("What you call it by voice"))
                     if let problem = nameProblem(agent.name, others: others) { Helper(problem) }
                 }
+                TextField("Role", text: Binding(get: { agent.role ?? "" }, set: { agent.role = $0.isEmpty ? nil : $0 }),
+                          prompt: Text("Optional, such as Security"))
+                    .hint("Shown under its name. Other agents know it too: “check with whoever does security”.")
                 ColorPicker("Color", selection: Binding(get: { Color(hex: agent.color) }, set: { agent.color = $0.hex }),
                             supportsOpacity: false)
                 Picker("Language", selection: Binding(get: { agent.spokenLanguage }, set: { agent.speak($0) })) {
