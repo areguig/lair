@@ -125,6 +125,8 @@ public struct AgentConfig: Codable, Equatable, Identifiable, Sendable {
 
     public var id: String
     public var name: String
+    /// What it's for, in a word or two, such as "Security": shown under its name, and known to the agents that can ask it.
+    public var role: String?
     public var kind: Kind
     public var voice: String
     /// Avatar color, as `#RRGGBB`.
@@ -197,6 +199,7 @@ public struct AgentConfig: Codable, Equatable, Identifiable, Sendable {
         preset = try container.decodeIfPresent(String.self, forKey: .preset) ?? legacyPresets[kind]
         id = try container.decode(String.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
+        role = try container.decodeIfPresent(String.self, forKey: .role)
         voice = try container.decode(String.self, forKey: .voice)
         color = try container.decode(String.self, forKey: .color)
         model = try container.decodeIfPresent(String.self, forKey: .model)
@@ -216,7 +219,7 @@ public struct AgentConfig: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind, voice, color, model, directory, thinking, preset, command, options, env, registry, url, disabled, headers, answers, askable, approvals, language
+        case id, name, role, kind, voice, color, model, directory, thinking, preset, command, options, env, registry, url, disabled, headers, answers, askable, approvals, language
     }
 
     public var spokenLanguage: Language { language ?? .english }

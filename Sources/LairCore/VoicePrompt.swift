@@ -2,9 +2,9 @@
 public enum VoicePrompt {
     /// The voice rules, plus who the agent is on this call: the name the user calls it, the other agents the user
     /// can reach through Lair and, when it has one, its soul. In French the whole text is French, not translated word
-    /// for word, and it tells the agent to answer in French. `askable` are the ones it can ask itself, by name, with the
-    /// folder each works in if known.
-    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [(name: String, folder: String?)] = [],
+    /// for word, and it tells the agent to answer in French. `askable` are the ones it can ask itself, with
+    /// what each is for and the folder it works in, if known.
+    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [Colleague] = [],
                                answers: AgentConfig.Answers = .normal, language: Language = .english) -> String {
         var prompt = rules(answers, language)
         switch language {
@@ -15,7 +15,8 @@ public enum VoicePrompt {
                     \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
                     When the user asks you to check something with one of them, use the ask_agent tool, then tell the user \
                     the gist of what it said in a sentence or two, and your own view if that helps. Names are often misheard: \
-                    when one is close to an agent's, take it as that agent without asking. You can ask: \(listed(askable)). Each works in its \
+                    when one is close to an agent's, take it as that agent without asking. You can ask: \(listed(askable)). The user may \
+                    name one by what it does instead. Each works in its \
                     own folder: "the project" means that one, so don't name yours, unless the user means what you worked on in \
                     this call: Lair adds your folder. Only when the user asks for it, never on your own. Don't say you're \
                     asking: Lair tells them.
@@ -37,7 +38,7 @@ public enum VoicePrompt {
                     Quand l'utilisateur te demande de voir quelque chose avec l'un d'eux, utilise l'outil ask_agent, puis \
                     dis-lui l'essentiel de sa réponse en une ou deux phrases, avec ton avis si c'est utile. Les noms sont \
                     souvent mal entendus : si l'un ressemble à celui d'un agent, c'est lui, sans demander. Tu peux demander à : \
-                    \(listed(askable)). Chacun travaille dans son dossier : « le projet » désigne celui-là, donc n'indique pas le \
+                    \(listed(askable)). L'utilisateur peut aussi en désigner un par son rôle. Chacun travaille dans son dossier : « le projet » désigne celui-là, donc n'indique pas le \
                     tien, sauf si l'utilisateur parle de ce que tu as fait pendant cet appel ; Lair ajoute ton \
                     dossier. Seulement quand l'utilisateur le demande, jamais de toi-même. \
                     N'annonce pas que tu demandes : Lair le dit.
@@ -63,8 +64,21 @@ public enum VoicePrompt {
         }
     }
 
-    private static func listed(_ agents: [(name: String, folder: String?)]) -> String {
-        agents.map { name, folder in folder.map { "\(name) (\($0))" } ?? name }.joined(separator: ", ")
+    /// Another agent, as the one that may ask it knows it.
+    public struct Colleague: Sendable {
+        let name: String, role: String?, folder: String?
+
+        public init(name: String, role: String? = nil, folder: String? = nil) {
+            (self.name, self.role, self.folder) = (name, role, folder)
+        }
+    }
+
+    /// "Iris (Security, ~/code/shop), Sage".
+    private static func listed(_ agents: [Colleague]) -> String {
+        agents.map { agent in
+            let known = [agent.role, agent.folder].compactMap(\.self).filter { !$0.isEmpty }
+            return known.isEmpty ? agent.name : "\(agent.name) (\(known.joined(separator: ", ")))"
+        }.joined(separator: ", ")
     }
 
     /// How long to answer, as the one rule in the voice rules.

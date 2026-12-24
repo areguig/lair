@@ -139,6 +139,18 @@ struct LairConfigTests {
         #expect(!(try String(contentsOf: url, encoding: .utf8)).contains("answers"))
     }
 
+    @Test func aRoleIsOptionalAndSurvivesASaveAndLoad() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var agent = AgentConfig(id: "a", name: "Nova", preset: .claude, voice: "anna", color: "#000000")
+        try LairConfig(agents: [agent]).save(to: url)
+        #expect(try LairConfig.load(from: url).agents[0].role == nil)
+        #expect(!(try String(contentsOf: url, encoding: .utf8)).contains("role"))
+        agent.role = "Security"
+        try LairConfig(agents: [agent]).save(to: url)
+        #expect(try LairConfig.load(from: url).agents[0].role == "Security")
+    }
+
     @Test(arguments: AgentConfig.Answers.allCases)
     func answersSurviveASaveAndLoad(_ answers: AgentConfig.Answers) throws {
         let url = temporaryURL()

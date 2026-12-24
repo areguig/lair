@@ -1,7 +1,7 @@
 import LairCore
 import SwiftUI
 
-/// One agent in the sidebar: its orb in its own color, alive with its state, its name and where the call is.
+/// One agent in the sidebar: its orb in its own color, alive with its state, its name, and what it's for or what it's doing.
 struct SidebarRow: View {
     let call: Call
     let focused: Bool
@@ -22,7 +22,7 @@ struct SidebarRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Text(status)
+                    Text(call.subtitle)
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(statusStyle)
                         .lineLimit(1)
@@ -44,7 +44,6 @@ struct SidebarRow: View {
         .accessibilityValue(summary)
     }
 
-    private var status: String { call.atKeyboard != nil ? "At keyboard" : call.state.label }
 
     private var statusStyle: AnyShapeStyle {
         if call.awaitsYou { return AnyShapeStyle(LairColors.attention) }
@@ -62,7 +61,17 @@ struct SidebarRow: View {
     /// What VoiceOver adds to the name: where the call is, and what the agent wants from you.
     private var summary: String {
         let wants = call.questionText != nil ? "asks you something" : call.pendingApproval != nil ? nil : call.unread ? "has news" : nil
-        return [status, wants, call.guest ? "on this Mac" : nil].compactMap { $0 }.joined(separator: ", ")
+        return [call.agent.role, call.atKeyboard != nil ? "At keyboard" : call.state.label, wants, call.guest ? "on this Mac" : nil]
+            .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+extension Call {
+    /// The line under its name: what it's for while nothing happens, if you've said, else where the call is.
+    var subtitle: String {
+        if atKeyboard != nil { return "At keyboard" }
+        if state == .ready || state == .offline, let role = agent.role, !role.isEmpty { return role }
+        return state.label
     }
 }
 
