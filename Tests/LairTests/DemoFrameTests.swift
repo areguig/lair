@@ -17,6 +17,12 @@ import Testing
         #expect(throws: Demo.FrameError.pastTheEnd([118.5, 200], length: 118)) { try Demo.check([3, 118.5, 200], length: 118) }
     }
 
+    @Test func aClipIsNamedOrTheStory() throws {
+        #expect(try Demo.clip(nil) == .story)
+        #expect(try Demo.clip("french") == .french)
+        #expect(throws: Demo.FrameError.notAClip("x")) { try Demo.clip("x") }
+    }
+
     @Test func everyTimeHasItsOwnFile() {
         #expect([3, 12.5, 118].map(Demo.frameName) == ["003.0.png", "012.5.png", "118.0.png"])
         #expect(Demo.frameName(3.01) == "003.01.png")
