@@ -43,12 +43,13 @@ struct LairApp: App {
         signal(SIGPIPE, SIG_IGN)
         if let i = CommandLine.arguments.firstIndex(of: "--demo"), i + 1 < CommandLine.arguments.count {
             let folder = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+            let clip = CommandLine.arguments.dropFirst(i + 2).first
             Task { @MainActor in
                 do {
-                    try await Demo.run(into: folder)
+                    try await Demo.run(Demo.clip(clip), into: folder)
                     exit(0)
                 } catch {
-                    print("Demo failed: \(error)")
+                    print("Demo failed: \(error.localizedDescription)")
                     exit(1)
                 }
             }
@@ -58,9 +59,10 @@ struct LairApp: App {
         if let i = CommandLine.arguments.firstIndex(of: "--demo-frame"), i + 2 < CommandLine.arguments.count {
             let times = CommandLine.arguments[i + 1]
             let folder = URL(fileURLWithPath: CommandLine.arguments[i + 2])
+            let clip = CommandLine.arguments.dropFirst(i + 3).first
             Task { @MainActor in
                 do {
-                    try await Demo.writeFrames(at: Demo.frameTimes(times), into: folder)
+                    try await Demo.writeFrames(of: Demo.clip(clip), at: Demo.frameTimes(times), into: folder)
                     exit(0)
                 } catch {
                     print("Demo frame failed: \(error.localizedDescription)")
