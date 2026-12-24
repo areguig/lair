@@ -30,7 +30,8 @@ public struct VoiceGuide: Sendable {
 
     /// The examples use the first two of `agents`, so they can be said as they are. With fewer than two there is nobody to
     /// switch to or pass work on to: those sections are left out, and `missing` says why.
-    public init(language: Language, agents: [String]) {
+    /// `canAsk`: whether agents may ask each other, which Settings can turn off.
+    public init(language: Language, agents: [String], canAsk: Bool = true) {
         var names: [String] = []
         for name in agents.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
         where !name.isEmpty && !names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { names.append(name) }
@@ -46,8 +47,12 @@ public struct VoiceGuide: Sendable {
                       ["\(other), how are you?", "Hey \(other), check the backups"],
                       ["\(other), comment ça va ?", "Bon, \(other), vérifie les sauvegardes"]),
             ].compactMap(\.self)),
-            Section(title: "Pass work on", note: "Say who first, then what.", entries: [
-                entry("\(other) answers you, knowing your last exchange", .passOn,
+            Section(title: "Pass work on", note: !canAsk ? nil : """
+                Or say it your way, such as “… and check with \(other)”. You stay with the agent you're talking to. If it can't ask, \
+                like Hermes agents, \(other) answers you instead. Settings › General turns asking off.
+                """, entries: [
+                entry(canAsk ? "The agent you're talking to asks \(other) and tells you the answer"
+                        : "\(other) answers you, knowing your last exchange", .passOn,
                       ["Ask \(other) to check it", "Tell \(other) to run the tests", "\(name), ask \(other) what it thinks"],
                       ["Demande à \(other) de vérifier", "Dis à \(other) de lancer les tests",
                        "\(name), demande à \(other) son avis"]),

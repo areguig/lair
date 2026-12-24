@@ -32,6 +32,8 @@ Lair keeps its settings in `~/.config/lair/config.json`. **Settings…** in the 
 | `model`, `thinking` | Starting model and thinking level; unset uses the agent's own default |
 | `options` | The agent's other choices when a call starts, by the ids it gives them, such as `{"mode": "acceptEdits"}` for Claude |
 | `answers` | `brief`, `normal` or `detailed`: how much the agent says out loud; unset means normal |
+| `approvals` | `everything` allows all it asks for without asking you; unset means it asks |
+| `askable` | `false` keeps other agents from asking it questions |
 | `directory` | The agent's working folder; unset means your home folder |
 | `env` | Environment variables for an ACP agent's command, over your shell's |
 | `registry` | The ACP Registry agent this one was added from; Lair keeps it on that version until you update |
@@ -45,6 +47,7 @@ These sit at the top level, beside `agents`. All are optional.
 | Field | Meaning |
 |---|---|
 | `listenForAnswers` | `false` stops Lair listening for your reply after each answer |
+| `agentsAskEachOther` | `false` keeps agents from asking each other, even when you tell them to |
 | `pauseBeforeSending` | The silence that ends your reply: `short` (0.8 s), `normal` (1.5 s, the default) or `long` (2.5 s) |
 | `hangUpAfterMinutes` | Hangs up a call after this many minutes with nothing going on; unset means never |
 | `island` | `false` hides Lair from the top of the screen |

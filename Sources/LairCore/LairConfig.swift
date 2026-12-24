@@ -17,6 +17,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
     public var sounds: SoundSettings?
     /// Lair writes instead of speaking; unset means off.
     public var silent: Bool?
+    /// An agent can put a question to another when you ask it to; unset means on.
+    public var agentsAskEachOther: Bool?
     /// Where "Continue at keyboard" opens the agent's CLI: terminal, iterm, ghostty or herdr; unset means Terminal.
     public var terminal: KeyboardHandoff.Terminal?
 
@@ -151,6 +153,8 @@ public struct AgentConfig: Codable, Equatable, Identifiable, Sendable {
     public var headers: [String]?
     /// How long spoken answers are; unset means normal.
     public var answers: Answers?
+    /// Whether other agents can put questions to this one; unset means they can.
+    public var askable: Bool?
     /// What Lair does when the agent asks for an OK; unset means it asks you.
     public var approvals: Approvals?
     /// What the agent speaks, its voice and Lair's words to it; unset means English.
@@ -206,12 +210,13 @@ public struct AgentConfig: Codable, Equatable, Identifiable, Sendable {
         disabled = try container.decodeIfPresent(Bool.self, forKey: .disabled)
         headers = try container.decodeIfPresent([String].self, forKey: .headers)
         answers = try container.decodeIfPresent(Answers.self, forKey: .answers)
+        askable = try container.decodeIfPresent(Bool.self, forKey: .askable)
         approvals = try container.decodeIfPresent(Approvals.self, forKey: .approvals)
         language = try container.decodeIfPresent(Language.self, forKey: .language)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, kind, voice, color, model, directory, thinking, preset, command, options, env, registry, url, disabled, headers, answers, approvals, language
+        case id, name, kind, voice, color, model, directory, thinking, preset, command, options, env, registry, url, disabled, headers, answers, askable, approvals, language
     }
 
     public var spokenLanguage: Language { language ?? .english }

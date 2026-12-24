@@ -7,6 +7,14 @@ public enum Addressing {
         return (name, String(rest))
     }
 
+    /// The one of `names` that `heard` means, written, cut or sounding a little differently; nil if none does.
+    public static func name(_ heard: String, among names: [String]) -> String? {
+        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let same = names.first(where: { $0.caseInsensitiveCompare(heard) == .orderedSame }) { return same }
+        let found = leadingName(in: Substring(heard.prefix(1).uppercased() + heard.dropFirst()), names: names, midSentence: true)
+        return found.flatMap { $0.rest.isEmpty ? $0.name : nil }
+    }
+
     /// What people say before getting to the point, in either language: "Uh, so Echo, …".
     private static let openers: Set<String> = ["hey", "ok", "okay", "uh", "um", "hmm", "oh", "so", "well", "just",
                                                "euh", "hum", "bon", "ben", "alors", "donc"]

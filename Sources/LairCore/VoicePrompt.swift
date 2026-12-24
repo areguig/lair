@@ -2,14 +2,25 @@
 public enum VoicePrompt {
     /// The voice rules, plus who the agent is on this call: the name the user calls it, the other agents the user
     /// can reach through Lair and, when it has one, its soul. In French the whole text is French, not translated word
-    /// for word, and it tells the agent to answer in French.
-    public static func forCall(name: String?, soul: String?, others: [String] = [],
+    /// for word, and it tells the agent to answer in French. `askable` are the ones it can ask itself, by name, with the
+    /// folder each works in if known.
+    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [(name: String, folder: String?)] = [],
                                answers: AgentConfig.Answers = .normal, language: Language = .english) -> String {
         var prompt = rules(answers, language)
         switch language {
         case .english:
             if let name, !name.isEmpty { prompt += "\n\nOn this call the user calls you \(name)." }
-            if !others.isEmpty {
+            if !askable.isEmpty {
+                prompt += """
+                    \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
+                    When the user asks you to check something with one of them, use the ask_agent tool, then tell the user \
+                    the gist of what it said in a sentence or two, and your own view if that helps. Names are often misheard: \
+                    when one is close to an agent's, take it as that agent without asking. You can ask: \(listed(askable)). Each works in its \
+                    own folder: "the project" means that one, so don't name yours, unless the user means what you worked on in \
+                    this call: Lair adds your folder. Only when the user asks for it, never on your own. Don't say you're \
+                    asking: Lair tells them.
+                    """
+            } else if !others.isEmpty {
                 // Without this, an agent asked to "send it to Claude" goes looking for a tool that doesn't exist.
                 prompt += """
                     \n\nThe user can also talk to these agents through Lair: \(others.joined(separator: ", ")). \
@@ -20,7 +31,18 @@ public enum VoicePrompt {
             if let soul { prompt += "\n\nYour personality, written by the user:\n\(soul)" }
         case .french:
             if let name, !name.isEmpty { prompt += "\n\nPendant cet appel, l'utilisateur t'appelle \(name)." }
-            if !others.isEmpty {
+            if !askable.isEmpty {
+                prompt += """
+                    \n\nL'utilisateur peut aussi parler à ces agents via Lair : \(others.joined(separator: ", ")). \
+                    Quand l'utilisateur te demande de voir quelque chose avec l'un d'eux, utilise l'outil ask_agent, puis \
+                    dis-lui l'essentiel de sa réponse en une ou deux phrases, avec ton avis si c'est utile. Les noms sont \
+                    souvent mal entendus : si l'un ressemble à celui d'un agent, c'est lui, sans demander. Tu peux demander à : \
+                    \(listed(askable)). Chacun travaille dans son dossier : « le projet » désigne celui-là, donc n'indique pas le \
+                    tien, sauf si l'utilisateur parle de ce que tu as fait pendant cet appel ; Lair ajoute ton \
+                    dossier. Seulement quand l'utilisateur le demande, jamais de toi-même. \
+                    N'annonce pas que tu demandes : Lair le dit.
+                    """
+            } else if !others.isEmpty {
                 prompt += """
                     \n\nL'utilisateur peut aussi parler à ces agents via Lair : \(others.joined(separator: ", ")). \
                     Tu ne peux pas les joindre toi-même. Quand l'utilisateur dit « demande à <nom> … », Lair transmet \
@@ -31,6 +53,18 @@ public enum VoicePrompt {
             if let soul { prompt += "\n\nTa personnalité, écrite par l'utilisateur :\n\(soul)" }
         }
         return prompt
+    }
+
+    /// Ends the instructions of a call. Without it, a first "Ask Echo to…" reads as one more instruction, and gets a hello.
+    public static func start(_ language: Language = .english) -> String {
+        switch language {
+        case .english: "\n\nEnd of the instructions. The call starts now: everything after this is the user speaking to you."
+        case .french: "\n\nFin des instructions. L'appel commence : tout ce qui suit, c'est l'utilisateur qui te parle."
+        }
+    }
+
+    private static func listed(_ agents: [(name: String, folder: String?)]) -> String {
+        agents.map { name, folder in folder.map { "\(name) (\($0))" } ?? name }.joined(separator: ", ")
     }
 
     /// How long to answer, as the one rule in the voice rules.
@@ -65,18 +99,51 @@ public enum VoicePrompt {
         Tell me what it found, briefly.
         """
 
-    /// Your words to one agent, passed on to another along with the first one's latest exchange.
+    /// Your words to one agent, passed on to another along with the first one's latest exchange. The words come last, so the
+    /// target answers them and not the exchange, which may be in another language.
     public static func relay(_ words: String, from source: String, asked: String?, answered: String?) -> String {
-        var prompt = """
-            The user is also on a call with \(source), another agent. Talking to \(source), they just said: \
-            "\(words)". That's for you: answer the user directly, as yourself.
-            """
+        var prompt = "The user is also on a call with \(source), another agent."
         if asked != nil || answered != nil {
-            prompt += "\n\nTheir latest exchange with \(source), for context:"
+            prompt += " Their latest exchange with \(source), for context:"
             if let asked { prompt += "\nThe user: \"\(clipped(asked))\"" }
             if let answered { prompt += "\n\(source): \"\(clipped(answered))\"" }
         }
-        return prompt
+        return prompt + """
+            \n\nTalking to \(source), the user just said the words below. They're for you: answer the user directly, as yourself, \
+            in the language of these words even if the exchange was in another.
+
+            "\(words)"
+            """
+    }
+
+    /// Another agent's question, asked for the user.
+    /// `folder` is where the asking agent works.
+    public static func asked(_ question: String, by source: String, folder: String? = nil, language: Language = .english) -> String {
+        switch language {
+        case .english: """
+            This one comes from \(source), another of the user's agents, because the user asked for your view. You won't be \
+            heard: \(source) reads your answer and tells the user. Answer in a few plain sentences, and don't ask questions back.\(
+                folder.map { " \"The project\" is the one in your own folder. Only a question about \(source)'s own work is about \($0)." } ?? "")
+
+            \(source): "\(question)"
+            """
+        case .french: """
+            Cette question vient de \(source), un autre agent de l'utilisateur, qui veut ton avis. On ne t'entendra pas : \
+            \(source) lit ta réponse et la transmet. Réponds en quelques phrases simples, sans poser de question en retour.\(
+                folder.map { " « Le projet » est celui de ton propre dossier. Seule une question sur le travail de \(source) concerne \($0)." } ?? "")
+
+            \(source) : « \(question) »
+            """
+        }
+    }
+
+    /// An answer that came once the asking agent had stopped waiting.
+    public static func lateAnswer(_ answer: String, to question: String, from target: String) -> String {
+        """
+        \(target) has now answered the question you asked it: "\(clipped(question, limit: 300))"
+        Its answer: "\(clipped(answer))"
+        Tell the user what it said, briefly.
+        """
     }
 
     /// What another agent answered for you, put before your next turn so you know.

@@ -14,6 +14,10 @@ public enum Phrase: Equatable, Sendable {
     case approved(ApprovalDecision, action: String)
     case askingAgent(String)
     case passedOn(to: String)
+    /// An agent's question to another, in the asking one's conversation and in the other's, then the answer.
+    case asked(agent: String, question: String)
+    case askedBy(agent: String, question: String)
+    case answered(agent: String, answer: String)
     case busy(agent: String)
     case relayedFrom(agent: String, withAnswer: Bool)
     case backWithNews
@@ -55,6 +59,9 @@ public enum Phrase: Equatable, Sendable {
             }
         case .askingAgent(let name): "Asking \(name)."
         case .passedOn(let name): "Passed on to \(name)."
+        case .asked(let agent, let question): "Asked \(agent): \(question)"
+        case .askedBy(let agent, let question): "\(agent) asks: \(question)"
+        case .answered(let agent, let answer): "\(agent) answered: \(answer)"
         case .busy(let agent): "\(agent) is busy; say it again when it's done."
         case .relayedFrom(let agent, let withAnswer):
             withAnswer ? "From \(agent), with its last answer" : "From \(agent)"
@@ -92,6 +99,9 @@ public enum Phrase: Equatable, Sendable {
             }
         case .askingAgent(let name): "Je demande à \(name)."
         case .passedOn(let name): "Transmis à \(name)."
+        case .asked(let agent, let question): "Question à \(agent) : \(question)"
+        case .askedBy(let agent, let question): "\(agent) demande : \(question)"
+        case .answered(let agent, let answer): "Réponse de \(agent) : \(answer)"
         case .busy(let agent): "\(agent) travaille encore ; redis-le quand ce sera fini."
         case .relayedFrom(let agent, let withAnswer):
             withAnswer ? "De la part de \(agent), avec sa dernière réponse" : "De la part de \(agent)"

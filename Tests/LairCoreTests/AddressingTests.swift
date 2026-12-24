@@ -104,4 +104,12 @@ struct AddressingTests {
             #expect(Addressing.split("Open the file", names: names)?.name == "Open")
         }
     }
+
+    @Test func findsTheAgentANameMeans() {
+        let names = ["Claude", "opencode", "Iris"]
+        for (heard, name) in [("iris", "Iris"), ("open code", "opencode"), ("Cloud", "Claude"), (" Claude ", "Claude")] {
+            #expect(Addressing.name(heard, among: names) == name)
+        }
+        for heard in ["Bob", "", "Iris and Claude", "Iris2"] { #expect(Addressing.name(heard, among: names) == nil) }
+    }
 }
