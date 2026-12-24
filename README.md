@@ -42,7 +42,7 @@ Lair updates itself: when a new version is out, **Install Lair …** appears in 
 
 **Talk**
 - **Just reply.** After an answer, Lair listens for a few seconds and sends when you pause. Talk over an answer to cut it off.
-- **Run several agents.** The one in focus speaks; the others tell you in one line when they're done or need you. Start with a name to switch: "Iris, …".
+- **Run several agents.** The one in focus speaks; the others tell you in one line when they're done or need you. Start with a name to switch: "Iris, …". Give each one a role, such as Security, to tell them apart.
 - **Pass it on.** "Nova, ask Claude what it thinks." Nova asks Claude and tells you the answer.
 - **Steer by voice.** "Switch to Opus", "think harder", "be brief", "go silent".
 
