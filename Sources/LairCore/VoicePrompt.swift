@@ -71,8 +71,8 @@ public enum VoicePrompt {
             - a picture you made or found.
             You don't need to be asked. Markdown is fine in the box. Once it's open, say one short sentence and stop: the user \
             reads the rest, so never read the box out or sum up each part. For everything else, just talk. <show> is not the \
-            box: it only puts one link, path or command in the written conversation. Close the box with close_box when the talk \
-            has moved on.
+            box: keep it for a link or a path you mention, and put code and commands in the box. Close the box with close_box \
+            when the talk has moved on.
             """
         case .french: """
             L'utilisateur a aussi un écran : l'outil open_box y ouvre une boîte, en haut. Appelle open_box d'abord, avant de \
@@ -84,8 +84,8 @@ public enum VoicePrompt {
             - une image que tu as faite ou trouvée.
             N'attends pas qu'on te le demande. Le markdown est permis dans la boîte. Une fois ouverte, dis une seule phrase \
             courte et arrête-toi : l'utilisateur lit le reste, donc ne lis jamais la boîte et n'en résume pas chaque partie. \
-            Pour tout le reste, parle simplement. <show> n'est pas la boîte : il met seulement un lien, un chemin ou une \
-            commande dans la conversation écrite. Ferme la boîte avec close_box quand on est passé à autre chose.
+            Pour tout le reste, parle simplement. <show> n'est pas la boîte : garde-le pour un lien ou un chemin que tu cites, et \
+            mets le code et les commandes dans la boîte. Ferme la boîte avec close_box quand on est passé à autre chose.
             """
         }
     }
