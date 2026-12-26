@@ -12,6 +12,8 @@ import os
     /// By token.
     private var access: [String: Access] = [:]
     private var server: Task<Void, Never>?
+    /// Off the main thread: a large photo takes a moment to read. Settable so tests can hold it.
+    var readPicture: @Sendable (String) async -> Box.Picture? = { path in await Task.detached { Box.Picture(path: path) }.value }
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "agent")
 
     private weak var room: Room?
@@ -42,13 +44,14 @@ import os
     }
 
     func open(_ request: CallServer.BoxRequest, token: String) async -> String? {
-        guard let id = access[token]?.callID, let room else { return nil }
+        guard access[token] != nil else { return nil }
         var picture: Box.Picture?
         if !request.image.isEmpty {
-            // Off the main thread: a large photo takes a moment to read.
-            picture = await Task.detached { Box.Picture(path: request.image) }.value
+            picture = await readPicture(request.image)
             if picture == nil { return "There's no picture Lair can open at \(request.image). Give the full path of an image file." }
         }
+        // Only now: you may have hung up while the picture was read, and the agent's next call has a token of its own.
+        guard let id = access[token]?.callID, let room else { return nil }
         return room.open(Box(title: request.title, markdown: request.content, picture: picture, choices: request.choices), from: id)
     }
 

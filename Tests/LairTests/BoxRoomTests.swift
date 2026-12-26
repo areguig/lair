@@ -173,6 +173,37 @@ import Testing
         #expect(await link.open(.init(title: "T", content: "C", image: "", choices: []), token: "other") == nil)
     }
 
+    /// The agent has the same id in its next call, so only the token tells them apart.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aPictureReadTooLateIsDropped(_ hangsUp: Bool) async throws {
+        let context = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        let file = FileManager.default.temporaryDirectory.appending(path: "late-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try NSBitmapImageRep(cgImage: #require(context?.makeImage())).representation(using: .png, properties: [:])?.write(to: file)
+        let picture = try #require(Box.Picture(path: file.path))
+
+        let link = CallLink()
+        link.url = URL(string: "http://127.0.0.1:1/mcp")
+        link.start(for: room)
+        let (reading, started) = AsyncStream.makeStream(of: Void.self), (release, finish) = AsyncStream.makeStream(of: Void.self)
+        link.readPicture = { _ in
+            started.yield()
+            for await _ in release { break }
+            return picture
+        }
+        let token = try #require(link.access(for: "atlas", to: [.box])?.headers["Authorization"]).dropFirst(7)
+        let opening = Task { await link.open(.init(title: "T", content: "", image: "/a.png", choices: []), token: String(token)) }
+        for await _ in reading { break }
+        if hangsUp {
+            room.hangUp(atlas)
+            _ = link.access(for: "atlas", to: [.box])
+            room.connect(atlas, to: Agent())
+        }
+        finish.yield()
+        #expect((await opening.value == nil) == hangsUp)
+        #expect((atlas.box == nil) == hangsUp && atlas.lines.isEmpty == hangsUp)
+    }
+
     @Test func onlyWebLinksOpen() {
         func links(_ text: String) -> [String] { BoxContent.inline(text).runs.compactMap { $0.link?.absoluteString } }
         #expect(links("[a](https://a.com) [b](file:///etc/hosts) [c](x-app://run) [d](HTTP://d.com)") == ["https://a.com", "HTTP://d.com"])
