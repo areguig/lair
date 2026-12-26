@@ -55,7 +55,13 @@ extension Room {
     private func knowsWhoAsks(_ text: String, in heard: Call) async -> Bool {
         guard let relay = Relay.parse(text, names: calls.filter { !$0.guest }.map(\.agent.name)) else { return true }
         let session = heard.session as AnyObject?
-        await (relay.source.map(call(named:)) ?? heard)?.toolsKnown?.value
+        let source = relay.source.map(call(named:)) ?? heard
+        // Again if it was called anew meanwhile: the new session has its own answer.
+        var known: Task<Void, Never>?
+        while let next = source?.toolsKnown, next != known {
+            await next.value
+            known = next
+        }
         return !Task.isCancelled && heard.inCall && heard.session as AnyObject? === session
     }
 

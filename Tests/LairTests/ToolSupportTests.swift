@@ -43,7 +43,7 @@ import Testing
 
     /// Two agents, the first on a call that was given access to the tool.
     private func room() -> (Room, ColleagueLink) {
-        let room = Room(config: LairConfig(agents: ["Atlas", "Iris"].map {
+        let room = Room(config: LairConfig(agents: ["Atlas", "Iris", "Sage"].map {
             AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
         }))
         let link = ColleagueLink()
@@ -98,6 +98,34 @@ import Testing
             room.connect(room.calls[0], to: FakeSession())
         }
         #expect(room.calls.allSatisfy { $0.lines.isEmpty } && room.focusedID == "atlas")
+    }
+
+    /// You named who asks, and it was called anew while Lair waited for its first answer.
+    @Test(.timeLimit(.minutes(1))) func aNamedAgentCalledAnewAnswersForItself() async {
+        let (room, link) = room()
+        defer { withExtendedLifetime(link) {} }
+        func connectIris(_ agent: Agent) async {
+            _ = link.access(for: "iris")
+            room.connect(room.calls[1], to: AcpSession(channel: agent, settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1))))
+            while !agent.isHolding { try? await Task.sleep(for: .milliseconds(1)) }
+        }
+        let words = "Iris, ask Sage how she is"
+        room.transcriber = { _ in words }
+        room.connect(room.calls[0], to: FakeSession())
+        room.connect(room.calls[2], to: FakeSession())
+        await connectIris(Agent(http: true, slow: true))
+        let turn = Task { await room.reply(in: room.calls[0], to: []) }
+        try? await Task.sleep(for: .milliseconds(20))
+        room.hangUp(room.calls[1])
+        let next = Agent(http: false, slow: true)
+        await connectIris(next)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(room.calls.allSatisfy { $0.lines.isEmpty })
+        next.answer()
+        await turn.value
+        #expect(room.focusedID == "sage")
+        #expect(room.calls[2].lines.contains { $0.role == .you } && !room.calls[1].lines.contains { $0.role == .you })
+        room.hangUp(room.calls[1])
     }
 
     @Test func anEarlierCallsAnswerLeavesTheNextOneAlone() async {
