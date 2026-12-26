@@ -1,13 +1,13 @@
 {
-  "originHash" : "f4fcdbf25d8fee667a6651d69bf9105d0519042fb858e14f868c61fb21ad49e6",
+  "originHash" : "77bd27dda78819f0c97e7963c77da46dd564a152c6cd381cbbc278c95be1f3b3",
   "pins" : [
     {
       "identity" : "agentkit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/areguig/agentkit.git",
       "state" : {
-        "revision" : "114facdb51f01da8b2bcea27f76a9cd434a834f6",
-        "version" : "0.1.0"
+        "revision" : "76ded2c5063fa657bfb9e7f754c8358f505dd371",
+        "version" : "0.2.0"
       }
     },
     {
