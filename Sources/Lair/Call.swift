@@ -69,6 +69,8 @@ import os
     /// What the agent said while another agent had the floor, heard when you switch to it.
     @ObservationIgnored var unheard: [String] = []
     @ObservationIgnored var session: (any AgentSession)?
+    /// Done once the agent has said whether it takes the tools it was offered.
+    @ObservationIgnored var toolsKnown: Task<Void, Never>?
     @ObservationIgnored var turn: Task<Void, Never>?
     /// Identifies the running turn, so an interrupted one can't reset the state of the next.
     @ObservationIgnored var turnID: UUID? {

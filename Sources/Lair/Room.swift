@@ -283,7 +283,7 @@ import os
         Task { for await details in session.details { call.details = details } }
         Task { for await options in session.options { knownOptions[call.id] = options } }
         Task { for await turn in session.ownTurns { hear(turn, from: call) } }
-        if let session = session as? AcpSession {
+        call.toolsKnown = (session as? AcpSession).map { session in
             Task {
                 // It can't be given the tool, so Lair passes on what you ask of another agent.
                 guard await !session.canUseServers, call.session as? AcpSession === session else { return }
