@@ -22,6 +22,7 @@ extension Room {
             call.state = .ready
             return
         }
+        guard await knowsWhoAsks(prompt, in: call) else { return }
         if pass(prompt, from: call, speech: samples.count, start: start) { return }
         // "Echo, …" while talking to Claude goes to Echo.
         let others = calls.filter { $0.id != call.id && !$0.guest }
@@ -48,6 +49,15 @@ extension Room {
         }
         if call.box?.isAnswered(by: prompt, language: call.agent.spokenLanguage) == true { call.box = nil }
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
+    }
+
+    /// Who asks depends on whether the agent takes tools, which it says only as its session opens: "Ask Echo…" waits for
+    /// that. Returns whether the call is still the one you spoke in.
+    private func knowsWhoAsks(_ text: String, in heard: Call) async -> Bool {
+        guard let relay = Relay.parse(text, names: calls.filter { !$0.guest }.map(\.agent.name)) else { return true }
+        let session = heard.session as AnyObject?
+        await (relay.source.map(call(named:)) ?? heard)?.toolsKnown?.value
+        return !Task.isCancelled && heard.inCall && heard.session as AnyObject? === session
     }
 
     /// "Ask Echo to check it", or "Nova, ask Claude what it thinks": the target answers, with the source's latest
