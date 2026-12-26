@@ -126,10 +126,10 @@ private struct AgentsSettings: View {
             }
             .frame(width: 190)
             Divider()
-            if let index = store.config.agents.firstIndex(where: { $0.id == selection }) {
-                AgentForm(agent: binding(at: index), others: store.config.agents.filter { $0.id != selection }, room: room,
-                          update: registry.registry?.update(for: store.config.agents[index]))
-                    .id(store.config.agents[index].id)
+            if let agent = store.config.agents.first(where: { $0.id == selection }) {
+                AgentForm(agent: store.binding(to: agent), others: store.config.agents.filter { $0.id != selection }, room: room,
+                          update: registry.registry?.update(for: agent))
+                    .id(agent.id)
             } else {
                 Text("Select an agent, or add one with +.")
                     .foregroundStyle(.secondary)
@@ -147,17 +147,6 @@ private struct AgentsSettings: View {
         } message: {
             Text("Its call ends, and any keys Lair saved for it are removed from the Keychain.")
         }
-    }
-
-    private func binding(at index: Int) -> Binding<AgentConfig> {
-        Binding(
-            get: { store.config.agents[index] },
-            set: { agent in
-                var config = store.config
-                guard config.agents.indices.contains(index) else { return }
-                config.agents[index] = agent
-                store.save(config)
-            })
     }
 
     private func hasProblem(_ agent: AgentConfig) -> Bool {
@@ -194,6 +183,21 @@ private struct AgentsSettings: View {
         for account in agent.secretAccounts { Keychain.delete(service: agent.keychainService, account: account) }
         Souls.standard.remove(agent.id)
         selection = config.agents.first?.id
+    }
+}
+
+extension ConfigStore {
+    /// Finds the agent by its id, not its place: as one is removed its form is drawn once more, and its place may be
+    /// gone or another agent's by then.
+    func binding(to agent: AgentConfig) -> Binding<AgentConfig> {
+        Binding(
+            get: { self.config.agents.first { $0.id == agent.id } ?? agent },
+            set: { edited in
+                var config = self.config
+                guard let index = config.agents.firstIndex(where: { $0.id == agent.id }) else { return }
+                config.agents[index] = edited
+                self.save(config)
+            })
     }
 }
 
