@@ -77,3 +77,5 @@ for BREAK in missing channel old; do
   start; if publish v0.8.0-rc.2 > /dev/null; then result=published; else result=refused; fi
   expect "a feed with a wrong '$BREAK' is refused, and nothing is published" "refused, download v0.7.0" "$result, $(cat "$work/log")"
 done
+
+expect "a release that waits for another isn't cancelled by a third" 1 "$(grep -c '^      queue: max$' "$repo/.github/workflows/build.yml")"

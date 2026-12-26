@@ -17,7 +17,8 @@ jobs:
     # Releases one at a time: a candidate reads the latest release's feed and writes it back.
     concurrency:
       group: ${{ github.ref_type == 'tag' && 'release' || github.run_id }}
-      cancel-in-progress: false
+      # Every waiting release gets its turn; by default a newer one cancels it.
+      queue: max
     env:
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
     steps:
