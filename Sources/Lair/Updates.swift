@@ -25,7 +25,7 @@ import Sparkle
         controller?.checkForUpdates(nil)
     }
 
-    /// The channel scripts/make-feed.sh puts release candidates in; full releases are always offered.
+    /// The channel scripts/publish-release.sh puts release candidates in; full releases are always offered.
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         takesReleaseCandidates ? ["rc"] : []
     }

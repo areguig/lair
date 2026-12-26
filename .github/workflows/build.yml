@@ -14,6 +14,10 @@ jobs:
   build:
     # Xcode 27: older SwiftPM can't find resource bundles inside an app (see scripts/build-app.sh).
     runs-on: xcode-27
+    # Releases one at a time: a candidate reads the latest release's feed and writes it back.
+    concurrency:
+      group: ${{ github.ref_type == 'tag' && 'release' || github.run_id }}
+      cancel-in-progress: false
     env:
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
     steps:
@@ -32,6 +36,7 @@ jobs:
       - run: swift test
         env:
           LIBDISPATCH_COOPERATIVE_POOL_STRICT: 1
+      - run: scripts/test-publish-release.sh
       # Releases are signed with Developer ID and notarized once these secrets exist; until then, signed ad hoc.
       - uses: Apple-Actions/import-codesign-certs@v7
         if: github.ref_type == 'tag' && env.HAS_DEVELOPER_ID == 'true'
@@ -57,33 +62,12 @@ jobs:
         with:
           name: Lair
           path: ${{ runner.temp }}/Lair.dmg
-      # The app's update feed: releases/latest/download/appcast.xml, signed with Sparkle's EdDSA key. A release candidate
-      # (v0.8.0-rc.1) is added to the feed of the latest full release, where only those who asked for them see it.
-      - name: Sign the update feed
+      - name: Publish the release
         if: github.ref_type == 'tag'
         env:
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          mkdir "$RUNNER_TEMP/release"
-          cp "$RUNNER_TEMP/Lair.dmg" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg"
-          scripts/make-feed.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
-      - name: Publish the release
-        if: github.ref_type == 'tag' && !contains(github.ref_name, '-rc.')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg" "$RUNNER_TEMP/release/appcast.xml" \
-            --title "Lair $GITHUB_REF_NAME" --generate-notes --latest
-      # The disk image first: the feed must never point to a file that isn't there.
-      - name: Publish the release candidate
-        if: github.ref_type == 'tag' && contains(github.ref_name, '-rc.')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          latest=$(gh release view --json tagName --jq .tagName)
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg" \
-            --title "Lair $GITHUB_REF_NAME" --generate-notes --prerelease
-          gh release upload "$latest" "$RUNNER_TEMP/release/appcast.xml" --clobber
+        run: scripts/publish-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/Lair.dmg"
       # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
       - name: Update the Homebrew tap
         if: github.ref_type == 'tag' && !contains(github.ref_name, '-rc.')
