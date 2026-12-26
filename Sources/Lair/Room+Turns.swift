@@ -11,7 +11,7 @@ extension Room {
         let start = Self.clock.now
         let prompt: String
         do {
-            prompt = try await voice.transcribe(samples)
+            prompt = try await transcribe(samples)
         } catch {
             report(in: call, .init(role: .problem, text: "Couldn't make out what you said: \(error.localizedDescription)"))
             call.state = .ready
@@ -40,12 +40,13 @@ extension Room {
             return
         }
         // "Switch to Opus", "think harder": for Lair, not for the agent.
-        if let command = VoiceCommand.parse(prompt, language: call.agent.spokenLanguage) {
+        if let command = VoiceCommand.parse(prompt, language: call.agent.spokenLanguage), command != .closeBox || call.box != nil {
             call.lines.append(.init(role: .you, text: prompt))
             await run(command, in: call)
             if call.inCall { call.state = .ready }
             return
         }
+        if call.box?.isAnswered(by: prompt, language: call.agent.spokenLanguage) == true { call.box = nil }
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
     }
 
@@ -228,8 +229,8 @@ extension Room {
 
     /// Puts the request in front of you on screen and out loud; the agent waits until `answer`.
     func ask(_ call: Call, to request: ApprovalRequest) async throws {
-        // Lair's own tool: you asked for it, and Lair checks what it may do.
-        if request.tool == CallServer.approvalTitle { return try call.session?.answer(request, decision: .allowOnce) ?? () }
+        // Lair's own tools: they only reach Lair, which checks what they may do.
+        if CallServer.approvalTitles.contains(request.tool) { return try call.session?.answer(request, decision: .allowOnce) ?? () }
         if call.allowingAll || call.agent.approvals == .everything {
             return settle(request, in: call, decision: .allowOnce, verdict: .allowed(action: request.summary))
         }
@@ -345,6 +346,10 @@ extension Room {
                 // Only this call: the line goes out with the next turn, the config stays as it is.
                 call.context.append(VoicePrompt.answers(level, language: call.agent.spokenLanguage))
                 confirmation = phrase(.answers(level), in: call)
+            case .closeBox:
+                // You see it close: nothing to say.
+                call.box = nil
+                return
             }
         } catch is ChangeLater {
             confirmation = phrase(local ? .cantChangeDuringCall : .choosesItself(agent: call.agent.name), in: call)

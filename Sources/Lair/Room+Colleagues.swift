@@ -13,7 +13,7 @@ extension Room {
     /// Whether `call` can put a question to `target` itself, or could once called.
     func canAsk(_ target: Call, from call: Call) -> Bool {
         guard let callLink, call.agent.kind == .acp, colleagues(of: call).contains(where: { $0 === target }) else { return false }
-        return call.inCall ? callLink.hasAccess(call.id) : callLink.url != nil
+        return call.inCall ? callLink.hasAccess(call.id, to: .askAgent) : callLink.url != nil
     }
 
     /// One agent's question to another, asked because you said so. What comes back is for the asking agent to read:

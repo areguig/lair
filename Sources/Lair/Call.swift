@@ -12,7 +12,8 @@ import os
 
     struct Line: Identifiable {
         /// `info` is what Lair tells you along the way; `problem` is something that went wrong.
-        enum Role { case you, agent, info, problem }
+        /// `box` is what the agent showed under the notch.
+        enum Role { case you, agent, info, problem, box }
         /// A button next to a line, so a problem comes with its way out.
         enum Action: Equatable { case openSettings, showLog(agentID: String) }
         let id = UUID()
@@ -21,6 +22,7 @@ import os
         var action: Action?
         /// Links, paths and commands the agent showed instead of saying (`<show>…</show>`), where they sit in the text.
         var shown: [Shown] = []
+        var box: Box?
     }
 
     var agent: AgentConfig
@@ -102,6 +104,9 @@ import os
     var questionChoices: [String] = []
     var questionSince: Date?
     var questionDeadline: Date?
+
+    /// What the agent shows under the notch, until you or it closes it.
+    var box: Box?
 
     /// Paused on something only you can give: an OK, or a guest's answer.
     var awaitsYou: Bool { pendingApproval != nil || questionText != nil }

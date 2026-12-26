@@ -75,6 +75,8 @@ import os
     @ObservationIgnored let notifier = ApprovalNotifier()
     /// Whether an agent may ask another when you tell it to, and the server it does it through.
     @ObservationIgnored var agentsAskEachOther: Bool
+    /// Whether agents may open the box; without the island there's nowhere to show it.
+    @ObservationIgnored var agentsShowThings: Bool
     @ObservationIgnored weak var callLink: CallLink?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
 
@@ -86,6 +88,7 @@ import os
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
         agentsAskEachOther = config.agentsAskEachOther != false
+        agentsShowThings = config.agentsCanShowThings
         sendingPause = config.sendingPause
         quietMinutes = config.quietMinutes
         silent = config.isSilent
@@ -123,6 +126,8 @@ import os
         if !calls.contains(where: { $0.id == focusedID }) { focusedID = calls.first?.id ?? "" }
         listensForAnswers = config.listensForAnswers
         agentsAskEachOther = config.agentsAskEachOther != false
+        agentsShowThings = config.agentsCanShowThings
+        if !agentsShowThings { for call in calls { call.box = nil } }
         sendingPause = config.sendingPause
         quietMinutes = config.quietMinutes
         sounds = config.soundSettings
@@ -249,11 +254,11 @@ import os
         do {
             try microphone.open()
             call.thinking = call.thinkingNextCall ?? call.agent.thinking
-            // Only ACP agents can be given a tool for the call, and only when there is someone to ask.
-            let colleagueAccess = call.agent.kind == .acp && !colleagues(of: call).isEmpty ? callLink?.access(for: call.id) : nil
+            let tools = tools(for: call)
+            let access = callLink?.access(for: call.id, to: tools)
             let session = try SessionMaker(environment: environment)
-                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, canAsk: colleagueAccess != nil),
-                         promptWithoutTools: callPrompt(for: call, canAsk: false), reopening: reopening, colleagues: colleagueAccess)
+                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, tools: access == nil ? [] : tools),
+                         promptWithoutTools: callPrompt(for: call, tools: []), reopening: reopening, tools: access)
             Self.log.notice("""
                 \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
                 model \(call.agent.model ?? "default", privacy: .public)
@@ -319,13 +324,13 @@ import os
     }
 
     /// Hermes agents keep the identity they already have; local agents get their name and soul.
-    private func callPrompt(for call: Call, canAsk: Bool) -> String {
+    private func callPrompt(for call: Call, tools: Set<AgentTool>) -> String {
         let agent = call.agent
         return VoicePrompt.forCall(name: agent.name, soul: Souls.standard.soul(for: agent.id),
                             others: calls.filter { !$0.guest }.map(\.agent.name).filter { $0 != agent.name },
-                            askable: canAsk ? colleagues(of: call).map {
+                            askable: tools.contains(.askAgent) ? colleagues(of: call).map {
                                 .init(name: $0.agent.name, role: $0.agent.role, folder: $0.agent.directory)
-                            } : [],
+                            } : [], showsBox: tools.contains(.box),
                             answers: agent.answers ?? .normal, language: agent.spokenLanguage)
             + VoicePrompt.start(agent.spokenLanguage)
     }
@@ -338,6 +343,7 @@ import os
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
+        call.box = nil
         call.keyboardNext = false
         call.ownTurnsWaiting = []
         call.turn?.cancel()

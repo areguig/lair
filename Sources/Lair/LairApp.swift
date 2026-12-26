@@ -463,7 +463,7 @@ struct MenuBarIcon: View {
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
-    /// The island under a strip of menu bar, in one of its states: resting, live, listening, asking, approving, or any
+    /// The island under a strip of menu bar, in one of its states: resting, live, listening, asking, approving, box, or any
     /// of them followed by "-flat" for a screen without a notch.
     static func writeIsland(to url: URL, variant: String) {
         let sage = AgentConfig(id: "sage", name: "Sage", preset: .omp, voice: "vera", color: "#3FB68B",
@@ -490,6 +490,25 @@ struct MenuBarIcon: View {
             guest.questionDeadline = .now + 100
             guest.state = .waiting
             room.focus(guest)
+        case "box":
+            claude.state = .speaking
+            claude.lines = [.init(role: .agent, text: "Here's the fix, and two ways to ship it.")]
+            claude.box = Box(title: "Removing an agent crashed", markdown: """
+                The settings page kept an **index** after the list got shorter.
+
+                ```diff
+                -get: { config.agents[index] }
+                +get: { config.agents.first { $0.id == id } }
+                ```
+
+                | Option | Risk | When |
+                |---|---|---|
+                | Patch release | low | today |
+                | With 0.8 | none | next week |
+
+                1. A test covers the crash
+                2. See [the issue](https://example.com)
+                """, choices: ["Patch release", "With 0.8"])
         case "silent":
             room.setSilent(true)
             claude.state = .thinking
@@ -509,7 +528,19 @@ struct MenuBarIcon: View {
         }
         .frame(width: Island.canvas.width, height: Island.canvas.height)
         .environment(\.renderTime, 0)
-        writePNG(view, scale: 2, to: url)
+        // Scrolling content only draws in a window.
+        if claude.box != nil { writeWindow(view, to: url) } else { writePNG(view, scale: 2, to: url) }
+    }
+
+    private static func writeWindow(_ view: some View, to url: URL) {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = host
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
     /// The welcome window in `loading`, `ready` or `denied`, drawn in a hidden window so native controls render.

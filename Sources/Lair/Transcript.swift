@@ -83,6 +83,17 @@ struct Transcript: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 12)
+        case .box:
+            if let box = line.box {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !box.title.isEmpty { Text(box.title).font(.system(.callout, design: .rounded, weight: .semibold)) }
+                    BoxContent(box: box, tint: .accentColor)
+                    ForEach(Array(box.choices.enumerated()), id: \.offset) { index, choice in Text("\(index + 1). \(choice)") }
+                }
+                .padding(12)
+                .outlined(RoundedRectangle(cornerRadius: 16, style: .continuous), .secondary, opacity: 0.35)
+                .accessibilityElement(children: .contain)
+            }
         case .problem:
             VStack(alignment: .leading, spacing: 6) {
                 Label(line.text, systemImage: "exclamationmark.triangle.fill")

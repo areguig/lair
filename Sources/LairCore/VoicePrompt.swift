@@ -3,8 +3,8 @@ public enum VoicePrompt {
     /// The voice rules, plus who the agent is on this call: the name the user calls it, the other agents the user
     /// can reach through Lair and, when it has one, its soul. In French the whole text is French, not translated word
     /// for word, and it tells the agent to answer in French. `askable` are the ones it can ask itself, with
-    /// what each is for and the folder it works in, if known.
-    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [Colleague] = [],
+    /// what each is for and the folder it works in, if known. `showsBox`: whether it has the tool to show things.
+    public static func forCall(name: String?, soul: String?, others: [String] = [], askable: [Colleague] = [], showsBox: Bool = false,
                                answers: AgentConfig.Answers = .normal, language: Language = .english) -> String {
         var prompt = rules(answers, language)
         switch language {
@@ -29,6 +29,7 @@ public enum VoicePrompt {
                     last answer, and you hear the reply on your next turn. If they want one of them, tell them to say that.
                     """
             }
+            if showsBox { prompt += "\n\n" + box(language) }
             if let soul { prompt += "\n\nYour personality, written by the user:\n\(soul)" }
         case .french:
             if let name, !name.isEmpty { prompt += "\n\nPendant cet appel, l'utilisateur t'appelle \(name)." }
@@ -51,9 +52,42 @@ public enum VoicePrompt {
                     d'eux, dis-lui de le demander.
                     """
             }
+            if showsBox { prompt += "\n\n" + box(language) }
             if let soul { prompt += "\n\nTa personnalité, écrite par l'utilisateur :\n\(soul)" }
         }
         return prompt
+    }
+
+    /// A strict list of cases: told to show things "when it helps", agents never do.
+    private static func box(_ language: Language) -> String {
+        switch language {
+        case .english: """
+            The user also has a screen: the open_box tool opens a box at the top of it. Call open_box first, before you say \
+            anything, whenever your answer holds:
+            - code, a command or a diff,
+            - a comparison of two or more things (as a table),
+            - more than three items or steps,
+            - options for the user to pick from (as choices),
+            - a picture you made or found.
+            You don't need to be asked. Markdown is fine in the box. Once it's open, say one short sentence and stop: the user \
+            reads the rest, so never read the box out or sum up each part. For everything else, just talk. <show> is not the \
+            box: it only puts one link, path or command in the written conversation. Close the box with close_box when the talk \
+            has moved on.
+            """
+        case .french: """
+            L'utilisateur a aussi un écran : l'outil open_box y ouvre une boîte, en haut. Appelle open_box d'abord, avant de \
+            parler, dès que ta réponse contient :
+            - du code, une commande ou un diff,
+            - une comparaison entre plusieurs choses (en tableau),
+            - plus de trois éléments ou étapes,
+            - des options parmi lesquelles l'utilisateur doit choisir (avec choices),
+            - une image que tu as faite ou trouvée.
+            N'attends pas qu'on te le demande. Le markdown est permis dans la boîte. Une fois ouverte, dis une seule phrase \
+            courte et arrête-toi : l'utilisateur lit le reste, donc ne lis jamais la boîte et n'en résume pas chaque partie. \
+            Pour tout le reste, parle simplement. <show> n'est pas la boîte : il met seulement un lien, un chemin ou une \
+            commande dans la conversation écrite. Ferme la boîte avec close_box quand on est passé à autre chose.
+            """
+        }
     }
 
     /// Ends the instructions of a call. Without it, a first "Ask Echo to…" reads as one more instruction, and gets a hello.

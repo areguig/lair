@@ -19,6 +19,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
     public var silent: Bool?
     /// An agent can put a question to another when you ask it to; unset means on.
     public var agentsAskEachOther: Bool?
+    /// Agents can open a box under the notch to show things; unset means on.
+    public var agentsShowThings: Bool?
     /// Where "Continue at keyboard" opens the agent's CLI: terminal, iterm, ghostty or herdr; unset means Terminal.
     public var terminal: KeyboardHandoff.Terminal?
 
@@ -31,6 +33,8 @@ public struct LairConfig: Codable, Equatable, Sendable {
     /// Zero or less, written by hand, is never too.
     public var quietMinutes: Int? { hangUpAfterMinutes.flatMap { $0 > 0 ? $0 : nil } }
     public var showsIsland: Bool { island != false }
+    /// The box is part of the island, so it needs it.
+    public var agentsCanShowThings: Bool { agentsShowThings != false && showsIsland }
     public var soundSettings: SoundSettings { sounds ?? SoundSettings() }
     public var isSilent: Bool { silent == true }
     public var keyboardTerminal: KeyboardHandoff.Terminal { terminal ?? .terminal }

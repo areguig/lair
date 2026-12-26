@@ -49,6 +49,7 @@ These sit at the top level, beside `agents`. All are optional.
 |---|---|
 | `listenForAnswers` | `false` stops Lair listening for your reply after each answer |
 | `agentsAskEachOther` | `false` keeps agents from asking each other, even when you tell them to |
+| `agentsShowThings` | `false` keeps agents from opening the box under the notch; hiding Lair there (`island`) does too |
 | `pauseBeforeSending` | The silence that ends your reply: `short` (0.8 s), `normal` (1.5 s, the default) or `long` (2.5 s) |
 | `hangUpAfterMinutes` | Hangs up a call after this many minutes with nothing going on; unset means never |
 | `island` | `false` hides Lair from the top of the screen |

@@ -40,7 +40,7 @@ import Testing
         let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
         room.callLink = link
-        _ = link.access(for: "atlas")
+        _ = link.access(for: "atlas", to: [.askAgent])
         return (room, link)
     }
 
@@ -50,7 +50,7 @@ import Testing
         room.connect(room.calls[0], to: session)
         #expect(await session.canUseServers == http)
         // The room learns it at the same moment; give its task its turn.
-        for _ in 0..<200 where link.hasAccess("atlas") != http { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<200 where link.hasAccess("atlas", to: .askAgent) != http { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(room.canAsk(room.calls[1], from: room.calls[0]) == http)
         session.stop()
     }
@@ -63,7 +63,7 @@ import Testing
         #expect(await !earlier.canUseServers)
         #expect(await next.canUseServers)
         try? await Task.sleep(for: .milliseconds(50))
-        #expect(link.hasAccess("atlas"))
+        #expect(link.hasAccess("atlas", to: .askAgent))
         earlier.stop()
         next.stop()
     }

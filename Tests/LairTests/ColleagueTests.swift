@@ -194,9 +194,9 @@ private final class ScriptedSession: AgentSession {
         let session = FakeSession()
         room.connect(atlas, to: session)
         atlas.turnID = UUID()
-        try await room.ask(atlas, to: ApprovalRequest(id: "tool", tool: CallServer.approvalTitle, summary: "x"))
+        try await room.ask(atlas, to: ApprovalRequest(id: "tool", tool: "mcp__laircall__ask_agent", summary: "x"))
         #expect(session.answers == ["tool: allowOnce"] && atlas.pendingApproval == nil)
-        for (id, title) in [("a", "$ \(CallServer.approvalTitle) --name Iris; rm -rf ."), ("b", "ask_agent"), ("c", "execute")] {
+        for (id, title) in [("a", "$ mcp__laircall__ask_agent --name Iris; rm -rf ."), ("b", "ask_agent"), ("c", "execute")] {
             try await room.ask(atlas, to: ApprovalRequest(id: id, tool: title, summary: title))
             #expect(atlas.pendingApproval?.id == id)
             atlas.pendingApproval = nil
@@ -209,7 +209,7 @@ private final class ScriptedSession: AgentSession {
         let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
         room.callLink = link
-        _ = link.access(for: "atlas")
+        _ = link.access(for: "atlas", to: [.askAgent])
         for words in ["Ask Iris how she is", "Atlas, ask Iris how she is", "Tu peux demander à Iris comment elle va"] {
             #expect(!room.pass(words, from: atlas, speech: 0, start: Room.clock.now), "\(words)")
         }
@@ -224,7 +224,7 @@ private final class ScriptedSession: AgentSession {
         let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
         room.callLink = link
-        if reason != .noTool { _ = link.access(for: "atlas") }
+        if reason != .noTool { _ = link.access(for: "atlas", to: [.askAgent]) }
         if reason == .hermes { atlas.agent.kind = .hermes }
         if reason == .turnedOff { room.agentsAskEachOther = false }
         if reason == .notAskable { iris.agent.askable = false }

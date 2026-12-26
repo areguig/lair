@@ -1,13 +1,16 @@
 import AgentKitACP
 import Foundation
+import LairCore
 import LairMCP
 import os
 
-/// Runs the server behind `ask_agent` while Lair is open, and knows which call each token belongs to.
+/// Runs the server with the agents' tools while Lair is open, and knows which call each token belongs to.
 @MainActor final class CallLink {
     /// Where the server answers, once it runs.
     var url: URL?
-    private var callIDs: [String: String] = [:]
+    private struct Access { let callID: String, tools: Set<AgentTool> }
+    /// By token.
+    private var access: [String: Access] = [:]
     private var server: Task<Void, Never>?
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "agent")
 
@@ -17,39 +20,57 @@ import os
         self.room = room
         room.callLink = self
         let server = CallServer(
-            knows: { [weak self] token in await self?.callID(of: token) != nil },
-            ask: { [weak self] token, name, question in await self?.ask(name, question, token: token) ?? "The call has ended." })
+            tools: { [weak self] token in await self?.access[token]?.tools },
+            ask: { [weak self] token, name, question in await self?.ask(name, question, token: token) ?? "The call has ended." },
+            open: { [weak self] token, request in await self?.open(request, token: token) ?? "The call has ended." },
+            close: { [weak self] token in await self?.close(token: token) ?? "The call has ended." })
         // Runs as long as the app does.
         self.server = Task { [self] in
             do {
                 try await server.run { [self] url in await runs(at: url) }
             } catch {
-                Self.log.error("ask_agent server: \(error, privacy: .public)")
+                Self.log.error("call tools server: \(error, privacy: .public)")
             }
         }
     }
 
     private func runs(at url: URL) { self.url = url }
 
-    private func callID(of token: String) -> String? { callIDs[token] }
-
     private func ask(_ name: String, _ question: String, token: String) async -> String? {
-        guard let id = callIDs[token], let room else { return nil }
+        guard let id = access[token]?.callID, let room else { return nil }
         return await room.askAgent(name, question, from: id)
     }
 
-    /// The server as one call reaches it, with a token of its own; nil until it runs.
-    func access(for callID: String) -> AcpSession.MCPServer? {
-        guard let url else { return nil }
+    func open(_ request: CallServer.BoxRequest, token: String) async -> String? {
+        guard let id = access[token]?.callID, let room else { return nil }
+        var picture: Box.Picture?
+        if !request.image.isEmpty {
+            // Off the main thread: a large photo takes a moment to read.
+            picture = await Task.detached { Box.Picture(path: request.image) }.value
+            if picture == nil { return "There's no picture Lair can open at \(request.image). Give the full path of an image file." }
+        }
+        return room.open(Box(title: request.title, markdown: request.content, picture: picture, choices: request.choices), from: id)
+    }
+
+    private func close(token: String) -> String? {
+        guard let id = access[token]?.callID, let room else { return nil }
+        return room.closeBox(from: id)
+    }
+
+    /// The server as one call reaches it, with a token of its own; nil until it runs, or with no tools to give.
+    func access(for callID: String, to tools: Set<AgentTool>) -> AcpSession.MCPServer? {
+        guard let url, !tools.isEmpty else { return nil }
         revoke(callID)
         let token = UUID().uuidString
-        callIDs[token] = callID
+        access[token] = Access(callID: callID, tools: tools)
         return .init(name: CallServer.name, url: url, headers: ["Authorization": "Bearer \(token)"])
     }
 
-    func hasAccess(_ callID: String) -> Bool { callIDs.values.contains(callID) }
+    func hasAccess(_ callID: String, to tool: AgentTool) -> Bool {
+        access.values.contains { $0.callID == callID && $0.tools.contains(tool) }
+    }
 
     func revoke(_ callID: String) {
-        callIDs = callIDs.filter { $0.value != callID }
+        access = access.filter { $0.value.callID != callID }
     }
 }

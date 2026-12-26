@@ -61,6 +61,14 @@ For this call. Settings › Agents has the usual length.
 | “Go silent”<br>“Silent mode” | Writes instead of speaking |
 | “Speak again”<br>“Talk to me again” | Speaks again |
 
+### The box under the notch
+
+Only while it's open. To pick one of its choices, say it, or its number.
+
+| Say | What happens |
+|---|---|
+| “Close it”<br>“Close that”<br>“Close this”<br>“Close the box”<br>“Close that box”<br>“Close this box”<br>“Hide it”<br>“Hide the box” | Closes it |
+
 ## Français
 
 ### Switch agents
@@ -114,3 +122,11 @@ For this call. Settings › Agents has the usual length.
 |---|---|
 | “Mode silencieux”<br>“Passe en mode silencieux”<br>“Tais-toi” | Writes instead of speaking |
 | “Reparle-moi”<br>“Mode vocal” | Speaks again |
+
+### The box under the notch
+
+Only while it's open. To pick one of its choices, say it, or its number.
+
+| Say | What happens |
+|---|---|
+| “Ferme-la”<br>“Ferme ça”<br>“Ferme la boîte”<br>“Ferme cette boîte”<br>“Fermer la boîte”<br>“Cache-la”<br>“Cache ça”<br>“Cache la boîte” | Closes it |

@@ -47,6 +47,16 @@ struct LairConfigTests {
         #expect(!config.listensForAnswers && !config.showsIsland)
     }
 
+    @Test func agentsShowThingsUnlessTurnedOffOrThereIsNoIsland() {
+        var config = LairConfig(agents: [])
+        #expect(config.agentsCanShowThings)
+        config.island = false
+        #expect(!config.agentsCanShowThings)
+        config.island = nil
+        config.agentsShowThings = false
+        #expect(!config.agentsCanShowThings)
+    }
+
     @Test func pausesNormallyBeforeSendingUnlessToldOtherwise() throws {
         let url = temporaryURL()
         try LairConfig.initial.save(to: url)

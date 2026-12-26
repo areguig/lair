@@ -9,7 +9,7 @@ import SwiftUI
 /// go through it everywhere but the island itself.
 @MainActor final class Island {
     /// The transparent panel the island is drawn in, at the top center of the screen.
-    static let canvas = NSSize(width: 640, height: 340)
+    static let canvas = NSSize(width: 640, height: 720)
 
     private let room: Room
     private let model = IslandModel()
@@ -115,6 +115,7 @@ struct IslandView: View {
         guard let call = subject else { return .hidden }
         if call.questionText != nil { return .asking }
         if call.pendingApproval != nil { return .approving }
+        if call.box != nil { return .live }
         if call.state == .speaking || call.state == .listening || room.answering != nil || reading(call) { return .live }
         guard room.calls.contains(where: { $0.inCall }) else { return .hidden }
         return model.hovering ? .live : .resting
@@ -133,6 +134,7 @@ struct IslandView: View {
         .frame(width: Island.canvas.width, height: Island.canvas.height)
         .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: mode)
         .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: subject?.id)
+        .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.82), value: subject?.box)
         .environment(\.colorScheme, .dark)
         // Someone who isn't looking at the screen still hears that they're needed.
         .onChange(of: announcement) { _, text in
@@ -160,7 +162,13 @@ struct IslandView: View {
                 switch mode {
                 case .hidden: EmptyView()
                 case .resting: ears(call, tint: tint)
-                case .live: live(call, tint: tint)
+                case .live:
+                    live(call, tint: tint)
+                    if let box = call.box {
+                        BoxView(box: box, agent: call.agent.name, tint: tint) { room.choose($0, in: call) } close: { call.box = nil }
+                            // A new box starts at its top.
+                            .id(box)
+                    }
                 case .asking: asking(call, tint: tint)
                 case .approving: approving(call, tint: tint)
                 }
@@ -173,7 +181,7 @@ struct IslandView: View {
         .shadow(color: .black.opacity(mode == .resting || mode == .hidden ? 0 : 0.45), radius: 18, y: 8)
         .opacity(mode == .hidden ? 0 : 1)
         .contentShape(shape)
-        .accessibilityElement(children: mode == .asking || mode == .approving ? .contain : .combine)
+        .accessibilityElement(children: mode == .asking || mode == .approving || call?.box != nil ? .contain : .combine)
         .accessibilityLabel(summary(call))
         .accessibilityHidden(mode == .hidden)
     }
@@ -194,7 +202,7 @@ struct IslandView: View {
         switch mode {
         case .hidden: return model.metrics.notch ? notch : 120
         case .resting: return model.metrics.notch ? notch + 92 : 150
-        case .live: return max(notch + 160, 400)
+        case .live: return subject?.box == nil ? max(notch + 160, 400) : 560
         case .asking, .approving: return max(notch + 180, 430)
         }
     }
