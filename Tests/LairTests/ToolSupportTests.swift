@@ -37,24 +37,26 @@ import Testing
         func close() { says.finish() }
     }
 
+    /// The room only holds it weakly.
+    private let link = ColleagueLink()
+
     private func session(http: Bool) -> AcpSession {
         AcpSession(channel: Agent(http: http), settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1)))
     }
 
     /// Two agents, the first on a call that was given access to the tool.
-    private func room() -> (Room, ColleagueLink) {
+    private func room() -> Room {
         let room = Room(config: LairConfig(agents: ["Atlas", "Iris", "Sage"].map {
             AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
         }))
-        let link = ColleagueLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
         room.colleagueLink = link
         _ = link.access(for: "atlas")
-        return (room, link)
+        return room
     }
 
     @Test(arguments: [true, false]) func anAgentAsksAnotherItselfOnlyIfItTakesTools(http: Bool) async {
-        let (room, link) = room()
+        let room = room()
         let session = session(http: http)
         room.connect(room.calls[0], to: session)
         #expect(await session.canUseServers == http)
@@ -65,10 +67,8 @@ import Testing
     }
 
     /// Room hears "Ask Iris…" before the agent has said whether it takes tools.
-    private func askEarly(http: Bool, meanwhile: (Room) -> Void = { _ in }) async -> Room {
-        let (room, link) = room()
-        // The room only holds it weakly.
-        defer { withExtendedLifetime(link) {} }
+    private func askEarly(http: Bool, meanwhile: (Room) -> Void = { _ in }) async -> (Room, Task<Void, Never>) {
+        let room = room()
         let agent = Agent(http: http, slow: true)
         room.connect(room.calls[0], to: AcpSession(channel: agent, settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1))))
         room.connect(room.calls[1], to: FakeSession())
@@ -80,30 +80,30 @@ import Testing
         #expect(room.calls.allSatisfy { $0.lines.isEmpty })
         meanwhile(room)
         agent.answer()
-        for _ in 0..<400 where room.calls.allSatisfy({ $0.lines.isEmpty }) { try? await Task.sleep(for: .milliseconds(5)) }
-        return room
+        return (room, turn)
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aFirstQuestionWaitsToKnowWhoAsksIt(http: Bool) async {
-        let room = await askEarly(http: http)
+        let (room, _) = await askEarly(http: http)
         func heard(_ call: Call) -> Bool { call.lines.contains { $0.role == .you && $0.text == "Ask Iris how she is" } }
+        while !room.calls.contains(where: heard), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(heard(room.calls[0]) == http && heard(room.calls[1]) != http)
         #expect(room.focusedID == (http ? "atlas" : "iris"))
         room.hangUp(room.calls[0])
     }
 
     @Test(.timeLimit(.minutes(1))) func hangingUpWhileItWaitsDropsTheQuestion() async {
-        let room = await askEarly(http: false) { room in
+        let (room, turn) = await askEarly(http: false) { room in
             room.hangUp(room.calls[0])
             room.connect(room.calls[0], to: FakeSession())
         }
+        await turn.value
         #expect(room.calls.allSatisfy { $0.lines.isEmpty } && room.focusedID == "atlas")
     }
 
     /// You named who asks, and it was called anew while Lair waited for its first answer.
     @Test(.timeLimit(.minutes(1))) func aNamedAgentCalledAnewAnswersForItself() async {
-        let (room, link) = room()
-        defer { withExtendedLifetime(link) {} }
+        let room = room()
         func connectIris(_ agent: Agent) async {
             _ = link.access(for: "iris")
             room.connect(room.calls[1], to: AcpSession(channel: agent, settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1))))
@@ -123,13 +123,14 @@ import Testing
         #expect(room.calls.allSatisfy { $0.lines.isEmpty })
         next.answer()
         await turn.value
+        await room.calls[2].turn?.value
         #expect(room.focusedID == "sage")
         #expect(room.calls[2].lines.contains { $0.role == .you } && !room.calls[1].lines.contains { $0.role == .you })
         room.hangUp(room.calls[1])
     }
 
     @Test func anEarlierCallsAnswerLeavesTheNextOneAlone() async {
-        let (room, link) = room()
+        let room = room()
         let earlier = session(http: false), next = session(http: true)
         room.connect(room.calls[0], to: earlier)
         room.connect(room.calls[0], to: next)
