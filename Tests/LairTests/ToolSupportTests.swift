@@ -33,13 +33,13 @@ import Testing
     }
 
     /// Two agents, the first on a call that was given access to the tool.
-    private func room() -> (Room, ColleagueLink) {
+    private func room() -> (Room, CallLink) {
         let room = Room(config: LairConfig(agents: ["Atlas", "Iris"].map {
             AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
         }))
-        let link = ColleagueLink()
+        let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
-        room.colleagueLink = link
+        room.callLink = link
         _ = link.access(for: "atlas")
         return (room, link)
     }

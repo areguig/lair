@@ -32,7 +32,7 @@ extension KeyboardShortcuts.Name {
 struct LairApp: App {
     private let room: Room
     private let link: GuestLink
-    private let colleagues = ColleagueLink()
+    private let callLink = CallLink()
     private let store: ConfigStore
     private let island: Island
     private let updates: Updates
@@ -138,7 +138,7 @@ struct LairApp: App {
         }
         let link = GuestLink(room: room)
         link.apply(store.config.guests)
-        colleagues.start(for: room)
+        callLink.start(for: room)
         let island = Island(room: room)
         island.isOn = store.config.showsIsland
         store.onChange = {

@@ -75,7 +75,7 @@ import os
     @ObservationIgnored let notifier = ApprovalNotifier()
     /// Whether an agent may ask another when you tell it to, and the server it does it through.
     @ObservationIgnored var agentsAskEachOther: Bool
-    @ObservationIgnored weak var colleagueLink: ColleagueLink?
+    @ObservationIgnored weak var callLink: CallLink?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
 
     /// Shortest press that counts as speech, in 16 kHz samples.
@@ -250,7 +250,7 @@ import os
             try microphone.open()
             call.thinking = call.thinkingNextCall ?? call.agent.thinking
             // Only ACP agents can be given a tool for the call, and only when there is someone to ask.
-            let colleagueAccess = call.agent.kind == .acp && !colleagues(of: call).isEmpty ? colleagueLink?.access(for: call.id) : nil
+            let colleagueAccess = call.agent.kind == .acp && !colleagues(of: call).isEmpty ? callLink?.access(for: call.id) : nil
             let session = try SessionMaker(environment: environment)
                 .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, canAsk: colleagueAccess != nil),
                          promptWithoutTools: callPrompt(for: call, canAsk: false), reopening: reopening, colleagues: colleagueAccess)
@@ -287,7 +287,7 @@ import os
             Task {
                 // It can't be given the tool, so Lair passes on what you ask of another agent.
                 guard await !session.canUseServers, call.session as? AcpSession === session else { return }
-                colleagueLink?.revoke(call.id)
+                callLink?.revoke(call.id)
             }
         }
         // After the state change that freed the call has run its course.
@@ -333,7 +333,7 @@ import os
     func hangUp(_ call: Call) {
         stopAllColleagues(of: call)
         call.askedBy = nil
-        colleagueLink?.revoke(call.id)
+        callLink?.revoke(call.id)
         call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)

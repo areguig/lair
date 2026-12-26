@@ -4,7 +4,7 @@ import LairMCP
 import os
 
 /// Runs the server behind `ask_agent` while Lair is open, and knows which call each token belongs to.
-@MainActor final class ColleagueLink {
+@MainActor final class CallLink {
     /// Where the server answers, once it runs.
     var url: URL?
     private var callIDs: [String: String] = [:]
@@ -15,8 +15,8 @@ import os
 
     func start(for room: Room) {
         self.room = room
-        room.colleagueLink = self
-        let server = ColleagueServer(
+        room.callLink = self
+        let server = CallServer(
             knows: { [weak self] token in await self?.callID(of: token) != nil },
             ask: { [weak self] token, name, question in await self?.ask(name, question, token: token) ?? "The call has ended." })
         // Runs as long as the app does.
@@ -44,7 +44,7 @@ import os
         revoke(callID)
         let token = UUID().uuidString
         callIDs[token] = callID
-        return .init(name: ColleagueServer.name, url: url, headers: ["Authorization": "Bearer \(token)"])
+        return .init(name: CallServer.name, url: url, headers: ["Authorization": "Bearer \(token)"])
     }
 
     func hasAccess(_ callID: String) -> Bool { callIDs.values.contains(callID) }

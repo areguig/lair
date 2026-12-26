@@ -3,9 +3,9 @@ import Foundation
 import MCP
 import Testing
 
-struct ColleagueServerTests {
-    private func server() -> ColleagueServer {
-        ColleagueServer(knows: { $0.hasPrefix("call-") }, ask: { token, name, question in "\(token) asked \(name): \(question)" })
+struct CallServerTests {
+    private func server() -> CallServer {
+        CallServer(knows: { $0.hasPrefix("call-") }, ask: { token, name, question in "\(token) asked \(name): \(question)" })
     }
 
     @Test(.timeLimit(.minutes(1))) func anAgentAsksThroughARealClient() async throws {

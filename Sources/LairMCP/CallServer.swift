@@ -5,7 +5,7 @@ import MCP
 /// Gives the agents Lair calls one tool, `ask_agent`, to put a question to another of your agents. Separate from
 /// `GuestServer`, which is for sessions you start yourself and only runs when you turn it on.
 /// Every call has its own token, so Lair knows who is asking.
-public struct ColleagueServer: Sendable {
+public struct CallServer: Sendable {
     /// Lair's name among an agent's MCP servers: not "lair", which an agent may already have for `GuestServer`.
     public static let name = "laircall"
     static let tool = Tool(

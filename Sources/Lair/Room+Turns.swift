@@ -229,7 +229,7 @@ extension Room {
     /// Puts the request in front of you on screen and out loud; the agent waits until `answer`.
     func ask(_ call: Call, to request: ApprovalRequest) async throws {
         // Lair's own tool: you asked for it, and Lair checks what it may do.
-        if request.tool == ColleagueServer.approvalTitle { return try call.session?.answer(request, decision: .allowOnce) ?? () }
+        if request.tool == CallServer.approvalTitle { return try call.session?.answer(request, decision: .allowOnce) ?? () }
         if call.allowingAll || call.agent.approvals == .everything {
             return settle(request, in: call, decision: .allowOnce, verdict: .allowed(action: request.summary))
         }
