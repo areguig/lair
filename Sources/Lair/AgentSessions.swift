@@ -24,8 +24,9 @@ struct SessionMaker {
     private static let ownTurnQuiet = Duration.seconds(2)
 
     /// `reopening` picks up a session that already exists, such as one you went on with at the keyboard.
-    func session(for agent: AgentConfig, thinking: String?, prompt: String, reopening: String? = nil,
-                 colleagues: AcpSession.MCPServer? = nil) throws -> any AgentSession {
+    /// `promptWithoutTools` is for an agent that turns out not to take `colleagues`.
+    func session(for agent: AgentConfig, thinking: String?, prompt: String, promptWithoutTools: String? = nil,
+                 reopening: String? = nil, colleagues: AcpSession.MCPServer? = nil) throws -> any AgentSession {
         switch agent.kind {
         case .acp:
             guard let command = agent.launchCommand else { throw SetupError.missingCommand }
@@ -36,11 +37,12 @@ struct SessionMaker {
                                              environment: agent.launchEnvironment(over: environment),
                                              errorLog: AgentLog.url(for: agent.id))
             let folder = agent.directoryURL ?? FileManager.default.homeDirectoryForCurrentUser
-            return AcpSession(channel: channel, settings: .init(directory: folder.path, preamble: prompt,
-                                                                mcpServers: [colleagues].compactMap(\.self),
-                                                                ownTurnQuiet: Self.ownTurnQuiet, model: agent.model,
-                                                                thinking: thinking, options: agent.options ?? [:],
-                                                                reopening: reopening))
+            var settings = AcpSession.Settings(directory: folder.path, preamble: prompt,
+                                               mcpServers: [colleagues].compactMap(\.self),
+                                               ownTurnQuiet: Self.ownTurnQuiet, model: agent.model,
+                                               thinking: thinking, options: agent.options ?? [:], reopening: reopening)
+            settings.preambleWithoutServers = promptWithoutTools
+            return AcpSession(channel: channel, settings: settings)
         case .hermes:
             guard let url = agent.url.flatMap(URL.init(string:)), url.host() != nil else { throw SetupError.missingAddress }
             guard let credentials = agent.hermesCredentials() else { throw SetupError.missingKey }

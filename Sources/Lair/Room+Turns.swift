@@ -11,7 +11,7 @@ extension Room {
         let start = Self.clock.now
         let prompt: String
         do {
-            prompt = try await voice.transcribe(samples)
+            prompt = try await transcribe(samples)
         } catch {
             report(in: call, .init(role: .problem, text: "Couldn't make out what you said: \(error.localizedDescription)"))
             call.state = .ready
@@ -22,6 +22,7 @@ extension Room {
             call.state = .ready
             return
         }
+        guard await knowsWhoAsks(prompt, in: call) else { return }
         if pass(prompt, from: call, speech: samples.count, start: start) { return }
         // "Echo, …" while talking to Claude goes to Echo.
         let others = calls.filter { $0.id != call.id && !$0.guest }
@@ -47,6 +48,21 @@ extension Room {
             return
         }
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
+    }
+
+    /// Who asks depends on whether the agent takes tools, which it says only as its session opens: "Ask Echo…" waits for
+    /// that. Returns whether the call is still the one you spoke in.
+    private func knowsWhoAsks(_ text: String, in heard: Call) async -> Bool {
+        guard let relay = Relay.parse(text, names: calls.filter { !$0.guest }.map(\.agent.name)) else { return true }
+        let session = heard.session as AnyObject?
+        let source = relay.source.map(call(named:)) ?? heard
+        // Again if it was called anew meanwhile: the new session has its own answer.
+        var known: Task<Void, Never>?
+        while let next = source?.toolsKnown, next != known {
+            await next.value
+            known = next
+        }
+        return !Task.isCancelled && heard.inCall && heard.session as AnyObject? === session
     }
 
     /// "Ask Echo to check it", or "Nova, ask Claude what it thinks": the target answers, with the source's latest

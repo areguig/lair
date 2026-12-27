@@ -252,8 +252,8 @@ import os
             // Only ACP agents can be given a tool for the call, and only when there is someone to ask.
             let colleagueAccess = call.agent.kind == .acp && !colleagues(of: call).isEmpty ? colleagueLink?.access(for: call.id) : nil
             let session = try SessionMaker(environment: environment)
-                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, canAsk: colleagueAccess != nil), reopening: reopening,
-                         colleagues: colleagueAccess)
+                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, canAsk: colleagueAccess != nil),
+                         promptWithoutTools: callPrompt(for: call, canAsk: false), reopening: reopening, colleagues: colleagueAccess)
             Self.log.notice("""
                 \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
                 model \(call.agent.model ?? "default", privacy: .public)
@@ -283,6 +283,13 @@ import os
         Task { for await details in session.details { call.details = details } }
         Task { for await options in session.options { knownOptions[call.id] = options } }
         Task { for await turn in session.ownTurns { hear(turn, from: call) } }
+        call.toolsKnown = (session as? AcpSession).map { session in
+            Task {
+                // It can't be given the tool, so Lair passes on what you ask of another agent.
+                guard await !session.canUseServers, call.session as? AcpSession === session else { return }
+                colleagueLink?.revoke(call.id)
+            }
+        }
         // After the state change that freed the call has run its course.
         call.becameReady = { [weak self, weak call] in
             Task { @MainActor in

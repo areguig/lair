@@ -61,7 +61,7 @@ extension Room {
         }
     }
 
-    private func transcribeAnswer(_ samples: [Float]) async throws -> String {
+    func transcribe(_ samples: [Float]) async throws -> String {
         if let transcriber { return try await transcriber(samples) }
         return try await voice.transcribe(samples)
     }
@@ -76,7 +76,7 @@ extension Room {
     private func hearAnswer(in call: Call, from samples: [Float], to request: ApprovalRequest, turnID: UUID?) async {
         func stillAsking() -> Bool { call.pendingApproval?.id == request.id && call.turnID == turnID }
         guard stillAsking() else { return }
-        let heard = (try? await transcribeAnswer(samples)) ?? ""
+        let heard = (try? await transcribe(samples)) ?? ""
         guard stillAsking() else { return }
         if SpokenAnswer.allowsAll(heard, language: call.agent.spokenLanguage) {
             allowAll(call)
