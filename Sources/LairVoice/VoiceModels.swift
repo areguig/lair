@@ -17,7 +17,7 @@ public actor VoiceModels {
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "voice")
 
-    private var asr: AsrManager?
+    private let recognition = SpeechRecognition()
     private var vad: VadManager?
     /// One engine per language, only created here: each starts when something first speaks in its language.
     private nonisolated let pockets = Dictionary(uniqueKeysWithValues: LairCore.Language.allCases.map {
@@ -40,10 +40,12 @@ public actor VoiceModels {
     public init() {}
 
     /// The folders holding the models Lair loads, and no others: FluidAudio's cache is shared with other tools.
-    /// Parakeet v3 and Silero VAD sit in FluidAudio's folder in Application Support, the voices in Lair's own.
-    /// Parakeet v2, which v0.4 replaced, is listed too so Uninstall can reclaim its space; nothing else deletes it.
+    /// Parakeet and Silero VAD sit in FluidAudio's folder in Application Support, the voices in Lair's own.
+    /// Parakeet v3 and v2, which Lair used before Ultra, are listed too so Uninstall can reclaim their space; nothing
+    /// else deletes them.
     public static var folders: [URL] {
         [
+            AsrModels.defaultCacheDirectory(for: .ultra),
             AsrModels.defaultCacheDirectory(for: .v3),
             AsrModels.defaultCacheDirectory(for: .v2),
             MLModelConfigurationUtils.defaultModelsDirectory(for: .vad),
@@ -53,15 +55,13 @@ public actor VoiceModels {
 
     /// `progress` may be called from any queue.
     public func load(warmUpVoice: String, progress: (@Sendable (Progress) -> Void)? = nil) async throws {
-        let asr = AsrManager()
         progress?(.recognition(0))
-        let models = try await AsrModels.downloadAndLoad(version: .v3) { progress?(.recognition($0.fractionCompleted)) }
-        try await asr.loadModels(models)
-        self.asr = asr
+        try await recognition.load { progress?(.recognition($0)) }
         progress?(.voices)
         // The first start downloads the voice model; the first synthesis warms it up, so pay for both now.
         _ = try await speech(for: "Ready.", voice: warmUpVoice, language: .english)
         await loadDetection()
+        Task { await recognition.upgrade() }
     }
 
     /// Only listening for answers needs it; without it you press the key as before.
@@ -86,11 +86,9 @@ public actor VoiceModels {
         return detector
     }
 
-    /// 16 kHz mono samples to text.
-    public func transcribe(_ samples: [Float]) async throws -> String {
-        guard let asr else { throw Failure.notLoaded }
-        var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        return try await asr.transcribe(samples, decoderState: &decoderState).text
+    /// 16 kHz mono samples to text. `names` are the agents', which the model favours over words that sound alike.
+    public func transcribe(_ samples: [Float], names: [String] = []) async throws -> String {
+        try await recognition.transcribe(samples, names: names)
     }
 
     /// The Pocket TTS model that speaks `language`.

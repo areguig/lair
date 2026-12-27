@@ -32,7 +32,7 @@ brew install --cask areguig/tap/lair
 
 Or download the disk image from [Releases](https://github.com/areguig/lair/releases/latest) and drag Lair to Applications. It's signed and notarized by Apple.
 
-You need macOS 15 or later on Apple Silicon, and at least one of the [agents below](#agents). On first launch, Lair downloads its voice models (about 570 MB, once), asks for the microphone and finds the agents on your Mac.
+You need macOS 15 or later on Apple Silicon, and at least one of the [agents below](#agents). On first launch, Lair downloads its voice models (about 730 MB, once), asks for the microphone and finds the agents on your Mac.
 
 Then hold <kbd>⌥ Space</kbd>, speak, and let go. The agent answers out loud.
 
@@ -121,7 +121,7 @@ The script signs the app with your Developer ID or Apple Development certificate
 ## Credits
 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0) runs speech recognition and voice detection on the Neural Engine.
-- [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC-BY-4.0) for speech-to-text in English and French.
+- [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream (CC-BY-4.0), trained further from NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0), for speech-to-text in English and French.
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) by Kyutai (MIT) speaks for your agents; Lair ships its `pocket-tts` program.
 - The [voices](https://huggingface.co/kyutai/tts-voices): the VCTK corpus voices (and alba) are CC BY 4.0 (University of Edinburgh for VCTK), Kyutai's own recordings and voice donations are CC0.
 - [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (MIT) for the global shortcuts.

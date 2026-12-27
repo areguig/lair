@@ -7,7 +7,8 @@ struct VoiceModelsTests {
     @Test func listsOnlyTheModelFoldersLairLoads() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let folders = VoiceModels.folders.map { $0.path.replacingOccurrences(of: home, with: "~") }
-        #expect(folders == ["~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3",
+        #expect(folders == ["~/Library/Application Support/FluidAudio/Models/parakeet-ultra",
+                            "~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3",
                             "~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v2",
                             "~/Library/Application Support/FluidAudio/Models/silero-vad",
                             "~/Library/Application Support/Lair/pocket"])

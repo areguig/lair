@@ -42,7 +42,7 @@ public enum Addressing {
         let after = text.dropFirst(word.count)
         if word.count >= 3, word.first?.isUppercase == true, after.first?.isNumber != true,
            midSentence || startsWithAPause(after),
-           let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word) }) {
+           let name = names.first(where: { !$0.contains(" ") && soundsLike($0, word) }) {
             return (name, after.drop { !$0.isLetter && !$0.isNumber })
         }
         // …or in two words, "Lay Na" for Lena. Both need a capital, or "Cool it, …" would be Claude.
@@ -50,7 +50,7 @@ public enum Addressing {
         let second = after.dropFirst().prefix { $0.isLetter }
         let end = after.dropFirst(1 + second.count)
         guard word.first?.isUppercase == true, second.first?.isUppercase == true, startsWithAPause(end),
-              let name = names.first(where: { !$0.contains(" ") && soundKey($0) == soundKey(word + second) })
+              let name = names.first(where: { !$0.contains(" ") && soundsLike($0, word + second) })
         else { return nil }
         return (name, end.drop { !$0.isLetter && !$0.isNumber })
     }
@@ -97,6 +97,15 @@ public enum Addressing {
             }
         }
         return nil
+    }
+
+    /// Alike as they're written, or once the French ways of writing a final "o" are taken as one: "Copilote" for Copilot,
+    /// "Margot" for Margo.
+    private static func soundsLike(_ one: some StringProtocol, _ other: some StringProtocol) -> Bool {
+        func withPlainO(_ word: some StringProtocol) -> String {
+            word.lowercased().replacing(/(e?au(lt|ld|d|t|x)?|ot)$/, with: "o")
+        }
+        return soundKey(one) == soundKey(other) || soundKey(withPlainO(one)) == soundKey(withPlainO(other))
     }
 
     /// Soundex, with the first letter coded like the rest so C and S or K sound alike.
