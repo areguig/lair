@@ -57,6 +57,16 @@ struct LairConfigTests {
         #expect(!config.agentsCanShowThings)
     }
 
+    @Test(arguments: [
+        (nil, "0.8.0", false), (nil, "0.8.0-rc.1", true), (nil, nil, false),
+        (true, "0.8.0", true), (false, "0.8.0-rc.1", false),
+    ] as [(Bool?, String?, Bool)])
+    func releaseCandidatesAreForThoseWhoAskedOrRunOne(chosen: Bool?, version: String?, takes: Bool) {
+        var config = LairConfig(agents: [])
+        config.releaseCandidates = chosen
+        #expect(config.takesReleaseCandidates(running: version) == takes)
+    }
+
     @Test func pausesNormallyBeforeSendingUnlessToldOtherwise() throws {
         let url = temporaryURL()
         try LairConfig.initial.save(to: url)

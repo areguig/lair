@@ -141,10 +141,12 @@ struct LairApp: App {
         callLink.start(for: room)
         let island = Island(room: room)
         island.isOn = store.config.showsIsland
+        let updates = Updates(takesReleaseCandidates: store.config.takesReleaseCandidates(running: Updates.runningVersion))
         store.onChange = {
             room.apply($0)
             link.apply($0.guests)
             island.isOn = $0.showsIsland
+            updates.takesReleaseCandidates = $0.takesReleaseCandidates(running: Updates.runningVersion)
         }
         store.watch()
         self.store = store
@@ -153,7 +155,7 @@ struct LairApp: App {
         self.island = island
         let registry = RegistryStore()
         self.registry = registry
-        updates = Updates()
+        self.updates = updates
         KeyboardShortcuts.onKeyDown(for: .pushToTalk) { room.pressTalk() }
         KeyboardShortcuts.onKeyUp(for: .pushToTalk) { room.releaseTalk() }
         KeyboardShortcuts.onKeyDown(for: .hangUp) { room.pressHangUp() }

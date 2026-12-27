@@ -38,6 +38,8 @@ Then hold <kbd>⌥ Space</kbd>, speak, and let go. The agent answers out loud.
 
 Lair updates itself: when a new version is out, **Install Lair …** appears in the panel's ⋯ menu.
 
+**Try new versions early:** turn on **Get release candidates** at the bottom of Settings › General. They can have bugs, so [tell us](https://github.com/areguig/lair/issues) what you find. Turn it off and you stay on your version until the next full release.
+
 ## What you can do
 
 **Talk**

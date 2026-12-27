@@ -14,6 +14,11 @@ jobs:
   build:
     # Xcode 27: older SwiftPM can't find resource bundles inside an app (see scripts/build-app.sh).
     runs-on: xcode-27
+    # Releases one at a time: a candidate reads the latest release's feed and writes it back.
+    concurrency:
+      group: ${{ github.ref_type == 'tag' && 'release' || github.run_id }}
+      # Every waiting release gets its turn; by default a newer one cancels it.
+      queue: max
     env:
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
     steps:
@@ -32,6 +37,7 @@ jobs:
       - run: swift test
         env:
           LIBDISPATCH_COOPERATIVE_POOL_STRICT: 1
+      - run: scripts/test-publish-release.sh
       # Releases are signed with Developer ID and notarized once these secrets exist; until then, signed ad hoc.
       - uses: Apple-Actions/import-codesign-certs@v7
         if: github.ref_type == 'tag' && env.HAS_DEVELOPER_ID == 'true'
@@ -57,26 +63,15 @@ jobs:
         with:
           name: Lair
           path: ${{ runner.temp }}/Lair.dmg
-      # The app's update feed: releases/latest/download/appcast.xml, signed with Sparkle's EdDSA key.
-      - name: Sign the update feed
-        if: github.ref_type == 'tag'
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          mkdir "$RUNNER_TEMP/release"
-          cp "$RUNNER_TEMP/Lair.dmg" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg"
-          printf '%s' "$SPARKLE_PRIVATE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast --ed-key-file - \
-            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" "$RUNNER_TEMP/release"
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/Lair-$GITHUB_REF_NAME.dmg" "$RUNNER_TEMP/release/appcast.xml" \
-            --title "Lair $GITHUB_REF_NAME" --generate-notes --latest
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: scripts/publish-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/Lair.dmg"
       # Asks areguig/homebrew-tap to pick up this release; without the secret, the tap's 6-hourly schedule does it.
       - name: Update the Homebrew tap
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' && !contains(github.ref_name, '-rc.')
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
