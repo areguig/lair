@@ -15,28 +15,44 @@ public enum Choices {
         ],
     ]
 
+    /// What people say around a pick: "I'd go with … please", "je prends plutôt la …".
+    private static let around: [Language: Set<String>] = [
+        .english: Set(words("""
+            the this that one option choice number answer i'm i'd i'll think say want would like prefer let's let us go going with \
+            for take pick choose is it be right best better me my yes yeah yep ok okay sure so then well just maybe um uh please \
+            thanks thank you
+            """)),
+        .french: Set(words("""
+            le la l' ce c'est cette celui celle option choix numéro réponse je j'ai on moi pense dirais veux voudrais préfère \
+            prends prendre choisis choisir vais va allez part pars partir pour sur avec est mieux bien plutôt oui ouais ok \
+            d'accord alors donc bon euh ben peut être s'il te vous plaît stp merci
+            """)),
+    ]
+
     /// The choice the answer names ("blue", "go with blue"), or else the one its number points at ("the second one",
-    /// "2", "la deuxième" in French); nil when it's neither, so the answer goes to the agent as it was said.
+    /// "2", "la deuxième" in French). Only when that's all it says: "I see three choices" and "I don't want blue" pick
+    /// nothing, and go to the agent as they were said.
     public static func pick(_ answer: String, from choices: [String], language: Language) -> String? {
-        var said = words(answer)
-        // "les deux" means both, not the second.
-        if language == .french {
-            let before = [""] + said
-            said = zip(before, said).filter { !($0 == "les" && $1 == "deux") }.map { $1 }
-        }
-        guard !said.isEmpty, !choices.isEmpty else { return nil }
+        let said = words(answer), around = around[language]!
+        guard !said.isEmpty else { return nil }
         if let exact = choices.first(where: { words($0) == said }) { return exact }
         let named = choices.filter { choice in
             let wanted = words(choice)
-            return !wanted.isEmpty && said.count >= wanted.count
-                && (0...(said.count - wanted.count)).contains { Array(said[$0..<$0 + wanted.count]) == wanted }
+            guard !wanted.isEmpty, said.count >= wanted.count else { return false }
+            return (0...(said.count - wanted.count)).contains {
+                Array(said[$0..<$0 + wanted.count]) == wanted && (said[..<$0] + said[($0 + wanted.count)...]).allSatisfy(around.contains)
+            }
         }
         if named.count == 1 { return named[0] }
-        // In "the second one", "one" only stands for the choice.
         let numbered = ordinals[language]!
-        let counted = said.contains { $0 != "one" && numbered[$0] != nil } ? said.filter { $0 != "one" } : said
-        let numbers = Set(counted.compactMap { numbered[$0] }).filter { $0 < choices.count }
-        return numbers.count == 1 ? choices[numbers.first!] : nil
+        // In "the second one" and "that one", "one" only stands for the choice; in "one second" and "option one", it counts.
+        let pointing: Set = ["the", "this", "that", "right", "best", "better"]
+        let counted = zip([""] + said, said).filter { !($1 == "one" && (numbered[$0] != nil || pointing.contains($0))) }.map { $1 }
+        let numbers = Set(counted.compactMap { numbered[$0] })
+        guard numbers.count == 1, let number = numbers.first, number < choices.count,
+              counted.allSatisfy({ numbered[$0] != nil || around.contains($0) })
+        else { return nil }
+        return choices[number]
     }
 
     /// "Red, green or blue." ("rouge, vert ou bleu."), said after a question that doesn't already name them.
