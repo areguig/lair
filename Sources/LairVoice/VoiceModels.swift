@@ -18,6 +18,7 @@ public actor VoiceModels {
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "voice")
 
     private var asr: AsrManager?
+    private var upgrade: Task<Void, Never>?
     private var vad: VadManager?
     /// One engine per language, only created here: each starts when something first speaks in its language.
     private nonisolated let pockets = Dictionary(uniqueKeysWithValues: LairCore.Language.allCases.map {
@@ -40,10 +41,12 @@ public actor VoiceModels {
     public init() {}
 
     /// The folders holding the models Lair loads, and no others: FluidAudio's cache is shared with other tools.
-    /// Parakeet v3 and Silero VAD sit in FluidAudio's folder in Application Support, the voices in Lair's own.
-    /// Parakeet v2, which v0.4 replaced, is listed too so Uninstall can reclaim its space; nothing else deletes it.
+    /// Parakeet and Silero VAD sit in FluidAudio's folder in Application Support, the voices in Lair's own.
+    /// Parakeet v3 and v2, which Lair used before Ultra, are listed too so Uninstall can reclaim their space; nothing
+    /// else deletes them.
     public static var folders: [URL] {
         [
+            AsrModels.defaultCacheDirectory(for: .ultra),
             AsrModels.defaultCacheDirectory(for: .v3),
             AsrModels.defaultCacheDirectory(for: .v2),
             MLModelConfigurationUtils.defaultModelsDirectory(for: .vad),
@@ -53,15 +56,46 @@ public actor VoiceModels {
 
     /// `progress` may be called from any queue.
     public func load(warmUpVoice: String, progress: (@Sendable (Progress) -> Void)? = nil) async throws {
-        let asr = AsrManager()
         progress?(.recognition(0))
-        let models = try await AsrModels.downloadAndLoad(version: .v3) { progress?(.recognition($0.fractionCompleted)) }
-        try await asr.loadModels(models)
-        self.asr = asr
+        let version = Self.startingModel { AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: $0), version: $0) }
+        asr = try await Self.recognizer(version) { progress?(.recognition($0)) }
         progress?(.voices)
         // The first start downloads the voice model; the first synthesis warms it up, so pay for both now.
         _ = try await speech(for: "Ready.", voice: warmUpVoice, language: .english)
         await loadDetection()
+        if version != .ultra { upgradeRecognition() }
+    }
+
+    /// Ultra, unless only the model it replaced is on this Mac: right after an update, or offline since.
+    static func startingModel(isOnDisk: (AsrModelVersion) -> Bool) -> AsrModelVersion {
+        !isOnDisk(.ultra) && isOnDisk(.v3) ? .v3 : .ultra
+    }
+
+    private static func recognizer(_ version: AsrModelVersion,
+                                   progress: (@Sendable (Double) -> Void)? = nil) async throws -> AsrManager {
+        let models = try await AsrModels.downloadAndLoad(version: version) { progress?($0.fractionCompleted) }
+        let asr = AsrManager()
+        try await asr.loadModels(models)
+        return asr
+    }
+
+    /// Downloads Ultra while the older model does the hearing, then swaps it in. A failed download is tried again at the
+    /// next launch, and picks up where it stopped.
+    private func upgradeRecognition() {
+        guard upgrade == nil else { return }
+        upgrade = Task {
+            do {
+                let ultra = try await Self.recognizer(.ultra)
+                // Heard once before it takes over: a model that loads but can't run never replaces one that works.
+                _ = try await Self.transcribe([Float](repeating: 0, count: 16_000), with: ultra)
+                // Something being transcribed now finishes on the older model.
+                asr = ultra
+                Self.log.notice("speech recognition upgraded to Parakeet Ultra")
+            } catch {
+                Self.log.error("speech recognition stays on Parakeet v3: \(error.localizedDescription, privacy: .public)")
+            }
+            upgrade = nil
+        }
     }
 
     /// Only listening for answers needs it; without it you press the key as before.
@@ -89,6 +123,10 @@ public actor VoiceModels {
     /// 16 kHz mono samples to text.
     public func transcribe(_ samples: [Float]) async throws -> String {
         guard let asr else { throw Failure.notLoaded }
+        return try await Self.transcribe(samples, with: asr)
+    }
+
+    private static func transcribe(_ samples: [Float], with asr: AsrManager) async throws -> String {
         var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
         return try await asr.transcribe(samples, decoderState: &decoderState).text
     }
