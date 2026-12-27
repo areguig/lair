@@ -87,7 +87,7 @@ struct Transcript: View {
             if let box = line.box {
                 VStack(alignment: .leading, spacing: 8) {
                     if !box.title.isEmpty { Text(box.title).font(.system(.callout, design: .rounded, weight: .semibold)) }
-                    BoxContent(box: box, tint: .accentColor)
+                    BoxContent(blocks: box.blocks, picture: box.picture, title: box.title)
                     ForEach(Array(box.choices.enumerated()), id: \.offset) { index, choice in Text("\(index + 1). \(choice)") }
                 }
                 .padding(12)

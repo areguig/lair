@@ -47,7 +47,7 @@ extension Room {
             if call.inCall { call.state = .ready }
             return
         }
-        if call.box?.isAnswered(by: prompt, language: call.agent.spokenLanguage) == true { call.box = nil }
+        if let choice = call.box?.choice(in: prompt, language: call.agent.spokenLanguage) { dismissBox(of: call, picked: choice) }
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
     }
 
@@ -364,7 +364,7 @@ extension Room {
                 confirmation = phrase(.answers(level), in: call)
             case .closeBox:
                 // You see it close: nothing to say.
-                call.box = nil
+                dismissBox(of: call)
                 return
             }
         } catch is ChangeLater {

@@ -202,6 +202,12 @@ public enum VoicePrompt {
         """
     }
 
+    /// The box is gone from the screen, put before your next turn: the agent can't see it. `picked` is the choice that closed it.
+    public static func boxClosed(_ title: String, picked: String?) -> String {
+        let box = title.isEmpty ? "The box" : "The box \"\(title)\""
+        return "(From Lair, not the user: \(box) is closed. " + (picked.map { "The user picked \"\($0)\".)" } ?? "The user closed it.)")
+    }
+
     /// Context is a reminder, not the whole call; long answers keep their start.
     static func clipped(_ text: String, limit: Int = 1_500) -> String {
         text.count > limit ? text.prefix(limit) + "…" : text

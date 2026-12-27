@@ -21,20 +21,32 @@ extension Room {
         call.lines.append(.init(role: .box, text: box.title, box: box))
         Self.log.notice("\(callID, privacy: .public): box opened")
         guard call.id == focusedID else { return "The user is with another agent, and sees the box when they come back to you." }
-        return box.choices.isEmpty ? "The box is open. Say only the gist, in one short sentence."
-            : "The box is open. Ask which one in a few words, without listing them, and end your turn: the user clicks or says it."
+        let hidden = BoxView.firstHidden(in: box).map {
+            " It doesn't all fit: the user has to scroll to see it from \"\($0.opening)\" on, so say there's more below."
+        } ?? ""
+        return "The box is open." + hidden + (box.choices.isEmpty ? " Say only the gist, in one short sentence."
+            : " Ask which one in a few words, without listing them, and end your turn: the user clicks or says it.")
+    }
+
+    /// You closed the box, or answered it with `picked`. The agent hears of it with your next words.
+    func dismissBox(of call: Call, picked: String? = nil) {
+        guard let box = call.box else { return }
+        call.box = nil
+        call.context.append(VoicePrompt.boxClosed(box.title, picked: picked))
+        Self.log.notice("\(call.id, privacy: .public): box closed, \(picked == nil ? "by you" : "a choice was picked", privacy: .public)")
     }
 
     func closeBox(from callID: String) -> String {
         guard let call = calls.first(where: { $0.id == callID }), call.box != nil else { return "No box is open." }
         call.box = nil
+        Self.log.notice("\(callID, privacy: .public): box closed, by the agent")
         return "The box is closed."
     }
 
     /// A clicked choice is your answer, as if you had said it.
     func choose(_ choice: String, in call: Call) {
         guard call.inCall, call.box != nil, !call.awaitsYou else { return }
-        call.box = nil
+        dismissBox(of: call, picked: choice)
         if call.state == .listening {
             answering = nil
             _ = try? microphone.stopCapture()

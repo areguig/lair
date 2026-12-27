@@ -165,7 +165,7 @@ struct IslandView: View {
                 case .live:
                     live(call, tint: tint)
                     if let box = call.box {
-                        BoxView(box: box, agent: call.agent.name, tint: tint) { room.choose($0, in: call) } close: { call.box = nil }
+                        BoxView(box: box, agent: call.agent.name, tint: tint) { room.choose($0, in: call) } close: { room.dismissBox(of: call) }
                             // A new box starts at its top.
                             .id(box)
                     }
@@ -202,7 +202,7 @@ struct IslandView: View {
         switch mode {
         case .hidden: return model.metrics.notch ? notch : 120
         case .resting: return model.metrics.notch ? notch + 92 : 150
-        case .live: return subject?.box == nil ? max(notch + 160, 400) : 560
+        case .live: return subject?.box == nil ? max(notch + 160, 400) : BoxView.width
         case .asking, .approving: return max(notch + 180, 430)
         }
     }

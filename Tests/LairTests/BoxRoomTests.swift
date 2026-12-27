@@ -81,7 +81,7 @@ import Testing
         room.choose("Wait", in: atlas)
         #expect(atlas.box == nil)
         await wait { !agent.prompts.isEmpty }
-        #expect(agent.prompts == ["Wait"] && agent.interruptions == 0)
+        #expect(agent.prompts == [picked("Wait") + "Wait"] && agent.interruptions == 0)
         #expect(atlas.lines.last { $0.role == .you }?.text == "Wait")
         room.hangUp(atlas)
     }
@@ -93,7 +93,7 @@ import Testing
         _ = room.open(box, from: "atlas")
         room.choose("Wait", in: atlas)
         await wait { agent.prompts.count == 2 }
-        #expect(agent.prompts == ["Compare them", "Wait"] && agent.interruptions == 1)
+        #expect(agent.prompts == ["Compare them", picked("Wait") + "Wait"] && agent.interruptions == 1)
         room.hangUp(atlas)
     }
 
@@ -116,19 +116,36 @@ import Testing
         #expect(atlas.pendingApproval?.id == "shell")
     }
 
+    /// What the agent hears before your words once a choice closed the box.
+    private func picked(_ choice: String) -> String { VoicePrompt.boxClosed(box.title, picked: choice) + "\n\n" }
+
     /// Says `words` to the agent, and waits until Lair or the agent has them.
     private func say(_ words: String) async {
         room.transcriber = { _ in words }
-        let turn = Task { await room.reply(in: atlas, to: []) }
-        await wait { !agent.prompts.isEmpty || atlas.lines.contains { $0.role == .you && $0.text == words } }
+        var handled = false
+        let turn = Task { await room.reply(in: atlas, to: []); handled = true }
+        await wait { handled || agent.prompts.last?.hasSuffix(words) == true }
         agent.stop()
         await turn.value
     }
 
-    @Test(.timeLimit(.minutes(1))) func sayingCloseItClosesItWithoutTheAgent() async {
+    @Test(.timeLimit(.minutes(1))) func sayingCloseItClosesItAndTheAgentHearsOfItNext() async {
         _ = room.open(box, from: "atlas")
         await say("Can you close that box?")
         #expect(atlas.box == nil && agent.prompts.isEmpty && atlas.state == .ready)
+        await say("What's next?")
+        await say("And then?")
+        #expect(agent.prompts == [VoicePrompt.boxClosed("Two ways", picked: nil) + "\n\nWhat's next?", "And then?"])
+    }
+
+    /// It closed it itself, or opened another: nothing to tell.
+    @Test(.timeLimit(.minutes(1))) func whatTheAgentDoesWithTheBoxIsNotToldBack() async {
+        _ = room.open(box, from: "atlas")
+        _ = room.open(Box(title: "Code", markdown: "x"), from: "atlas")
+        _ = room.closeBox(from: "atlas")
+        room.dismissBox(of: atlas)
+        await say("Hello")
+        #expect(agent.prompts == ["Hello"])
     }
 
     @Test(.timeLimit(.minutes(1))) func withNoBoxCloseItIsForTheAgent() async {
@@ -136,11 +153,17 @@ import Testing
         #expect(agent.prompts == ["Close it"])
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [("The second one", true), ("What about the second one?", false), ("Tell me more", false)])
-    func sayingAChoiceClosesTheBox(_ words: String, _ closes: Bool) async {
+    @Test(.timeLimit(.minutes(1))) func sayingAChoiceClosesTheBox() async {
+        _ = room.open(box, from: "atlas")
+        await say("The second one")
+        #expect(agent.prompts == [picked("Wait") + "The second one"] && atlas.box == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: ["What about the second one?", "Tell me more", "I can see two choices"])
+    func talkingAboutTheChoicesKeepsItOpen(_ words: String) async {
         _ = room.open(box, from: "atlas")
         await say(words)
-        #expect(agent.prompts == [words] && (atlas.box == nil) == closes)
+        #expect(agent.prompts == [words] && atlas.box == box)
     }
 
     @Test func turnedOffThereIsNoToolAndNoBox() {
@@ -209,6 +232,65 @@ import Testing
         #expect(links("[a](https://a.com) [b](file:///etc/hosts) [c](x-app://run) [d](HTTP://d.com)") == ["https://a.com", "HTTP://d.com"])
     }
 
+    @Test func theAgentLearnsWhatYouHaveToScrollFor() {
+        let table = "| Format | Read aloud |\n|---|---|\n| Markdown | no |\n| Text | yes |\n\n"
+        let list = "## Nested\n- one\n  - two\n    - three\n- four\n\n"
+        let long = Box(title: "All of it", markdown: table + list + "```diff\n" + String(repeating: "+ a line\n", count: 14) + "```\n> The quote")
+        #expect(BoxView.firstHidden(in: long) == .code(Array(repeating: "+ a line", count: 14).joined(separator: "\n"), language: "diff"))
+        #expect(room.open(long, from: "atlas").contains("scroll to see it from \"+ a line\" on"))
+        #expect(BoxView.firstHidden(in: Box(markdown: table + list + "> The quote")) == nil)
+        #expect(!room.open(box, from: "atlas").contains("scroll"))
+    }
+
+    /// What it tells the agent is what the island draws.
+    @Test(arguments: [3, 6, 9, 10, 11, 12, 13, 20]) func whatItSaysIsHiddenIsWhatScrolls(_ lines: Int) throws {
+        let box = Box(title: "T", markdown: (1...lines).map { "Line \($0)" }.joined(separator: "\n\n"))
+        let (window, scroll) = try drawn(box)
+        defer { window.close() }
+        let overflows = try #require(scroll.documentView).frame.height > scroll.contentSize.height + 1
+        #expect((BoxView.firstHidden(in: box) != nil) == overflows)
+    }
+
+    /// "More below" shows the rest, and goes away at the end.
+    @Test func clickingMoreBelowScrolls() throws {
+        let box = Box(title: "T", markdown: (1...30).map { "Line \($0)" }.joined(separator: "\n\n"))
+        let (window, scroll) = try drawn(box)
+        defer { window.close() }
+        let bottom = scroll.convert(scroll.bounds, to: nil).minY
+        func click() {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: window.frame.width / 2, y: bottom + 10), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: 1)
+                if let event { window.sendEvent(event) }
+            }
+            settle(window)
+        }
+        #expect(scroll.documentVisibleRect.minY == 0)
+        click()
+        let first = scroll.documentVisibleRect.minY
+        #expect(first > 200)
+        click()
+        #expect(abs(scroll.documentVisibleRect.maxY - (scroll.documentView?.frame.height ?? 0)) < 1)
+    }
+
+    private func drawn(_ box: Box) throws -> (NSWindow, NSScrollView) {
+        let view = BoxView(box: box, agent: "Atlas", tint: .blue, choose: { _ in }, close: {}).frame(width: BoxView.width)
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: BoxView.width, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view)
+        // A window that isn't on screen takes no clicks.
+        window.orderFrontRegardless()
+        settle(window)
+        func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
+        return (window, try #require(window.contentView.flatMap(find)))
+    }
+
+    private func settle(_ window: NSWindow) {
+        for _ in 0..<40 { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    }
+
     /// Long content stays inside the window the island is drawn in.
     @Test func theLargestBoxFits() {
         let model = IslandModel()
@@ -219,7 +301,7 @@ import Testing
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Island.canvas), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        for _ in 0..<40 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        settle(window)
         #expect(model.size.height > 400 && model.size.height <= Island.canvas.height)
         window.close()
     }
