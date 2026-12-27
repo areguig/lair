@@ -15,28 +15,50 @@ public enum Choices {
         ],
     ]
 
+    /// How people say a pick: what comes before the choice, and what may follow it. Regular expressions over lowercase
+    /// words, so "I'd" is "i d". Word order matters: "it's the second one" picks, "is it the second one" asks.
+    private struct Phrasing {
+        /// "Uh, I'd go with".
+        let lead: String
+        /// "the", "the option".
+        let naming: String
+        /// "one, please".
+        let tail: String
+    }
+
+    private static let phrasings: [Language: Phrasing] = [
+        .english: Phrasing(
+            lead: "((yes|yeah|yep|ok|okay|sure|so|then|well|just|maybe|um|uh|please|i think|i d say|i say|for me|my answer is) )*"
+                + "((i|i d|i ll|i would|i will|let s|let us|we ll) (just )?(like|want|prefer|take|pick|choose|go with|go for) "
+                + "|(i m|we re) going (with|for) |(go with|go for|take|pick|choose|it s|that s|make it) )?",
+            naming: "((the|this|that) )?((option|choice|number|answer) )?",
+            tail: "( (one|option|choice|answer))?( (is|looks|sounds) (right|best|better|good|fine))?( (then|please|thanks|thank you|for me))*"),
+        .french: Phrasing(
+            lead: "((oui|ouais|ok|d accord|alors|donc|bon|bah|ben|euh|et bien|plutôt|peut être|pour moi|moi|je pense|je dirais|je pense que) )*"
+                + "((je|j|on) (prends|prend|prendrais|choisis|choisit|veux|voudrais|préfère|aime mieux|pars sur|part sur|partirais sur"
+                + "|(vais|va) (prendre|choisir|partir sur)) |(prends|choisis|va pour|allez|partons sur|pars sur|c est|ce serait|ce sera) )?(plutôt )?",
+            naming: "((le|la|l|cette) )?((option|choix|numéro|réponse) )?",
+            tail: "( (option|choix|réponse))?( (est|c est) (bien|mieux|le mieux|la mieux))?( (alors|plutôt|merci|stp|pour moi|s il (te|vous) plaît))*"),
+    ]
+
     /// The choice the answer names ("blue", "go with blue"), or else the one its number points at ("the second one",
-    /// "2", "la deuxième" in French); nil when it's neither, so the answer goes to the agent as it was said.
+    /// "2", "la deuxième" in French). Only when picking is all it does: "I see three choices", "I don't want blue" and
+    /// "is blue better" pick nothing, and go to the agent as they were said.
     public static func pick(_ answer: String, from choices: [String], language: Language) -> String? {
-        var said = words(answer)
-        // "les deux" means both, not the second.
-        if language == .french {
-            let before = [""] + said
-            said = zip(before, said).filter { !($0 == "les" && $1 == "deux") }.map { $1 }
+        if choices.contains(answer) { return answer }
+        let said = words(answer).joined(separator: " ")
+        guard !said.isEmpty, !answer.contains("?") else { return nil }
+        if let exact = choices.first(where: { words($0).joined(separator: " ") == said }) { return exact }
+        let phrasing = phrasings[language]!
+        func picks(_ name: String, naming: String = phrasing.naming) -> Bool {
+            !name.isEmpty && said.range(of: "^\(phrasing.lead)\(naming)\(name)\(phrasing.tail)$", options: .regularExpression) != nil
         }
-        guard !said.isEmpty, !choices.isEmpty else { return nil }
-        if let exact = choices.first(where: { words($0) == said }) { return exact }
-        let named = choices.filter { choice in
-            let wanted = words(choice)
-            return !wanted.isEmpty && said.count >= wanted.count
-                && (0...(said.count - wanted.count)).contains { Array(said[$0..<$0 + wanted.count]) == wanted }
-        }
+        let named = choices.filter { picks(words($0).joined(separator: " ")) }
         if named.count == 1 { return named[0] }
-        // In "the second one", "one" only stands for the choice.
-        let numbered = ordinals[language]!
-        let counted = said.contains { $0 != "one" && numbered[$0] != nil } ? said.filter { $0 != "one" } : said
-        let numbers = Set(counted.compactMap { numbered[$0] }).filter { $0 < choices.count }
-        return numbers.count == 1 ? choices[numbers.first!] : nil
+        // "That one" points at a choice without saying which; "option one" does.
+        let numbers = ordinals[language]!.filter { picks($0.key, naming: $0.key == "one" ? "((option|choice|number|answer) )?" : phrasing.naming) }
+        guard let number = numbers.first?.value, number < choices.count else { return nil }
+        return choices[number]
     }
 
     /// "Red, green or blue." ("rouge, vert ou bleu."), said after a question that doesn't already name them.

@@ -1,9 +1,11 @@
 import Foundation
 
-/// Reads the Markdown an answer needs: headings, lists, tables, fenced code and text. Anything else stays text.
+/// Reads the Markdown an answer needs: headings, lists, tables, quotes, fenced code, lines and text. Anything else stays text.
 enum BoxMarkdown {
     static func blocks(_ markdown: String) -> [Box.Block] {
         var blocks: [Box.Block] = [], paragraph: [String] = []
+        /// How far each list open now is indented, outermost first.
+        var lists: [Int] = []
         func endParagraph() {
             if !paragraph.isEmpty { blocks.append(.text(paragraph.joined(separator: "\n"))) }
             paragraph = []
@@ -11,6 +13,8 @@ enum BoxMarkdown {
         var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")[...]
         while let raw = lines.popFirst() {
             let line = raw.trimmingCharacters(in: .whitespaces)
+            let isItem = Self.isItem(line)
+            if !isItem, !line.isEmpty, indent(raw) == 0 { lists = [] }
             if line.hasPrefix("```") {
                 endParagraph()
                 blocks.append(code(language: line.dropFirst(3), from: &lines))
@@ -20,7 +24,18 @@ enum BoxMarkdown {
                 blocks.append(table(header: cells(line), from: &lines))
             } else if line.isEmpty {
                 endParagraph()
-            } else if let block = heading(line) ?? item(line) {
+            } else if line.hasPrefix(">") {
+                endParagraph()
+                blocks.append(quote(first: line, from: &lines))
+            } else if line.wholeMatch(of: /-{3,}|\*{3,}|_{3,}/) != nil {
+                endParagraph()
+                blocks.append(.line)
+            } else if isItem {
+                endParagraph()
+                lists.removeAll { $0 >= indent(raw) }
+                blocks.append(item(line, level: lists.count))
+                lists.append(indent(raw))
+            } else if let block = heading(line) {
                 endParagraph()
                 blocks.append(block)
             } else {
@@ -35,9 +50,23 @@ enum BoxMarkdown {
         line.wholeMatch(of: /#{1,6}\s+(.+)/).map { .heading(String($0.1)) }
     }
 
-    private static func item(_ line: String) -> Box.Block? {
-        if let bullet = line.wholeMatch(of: /[-*+]\s+(.+)/) { return .item(mark: "•", text: String(bullet.1)) }
-        return line.wholeMatch(of: /(\d+)[.)]\s+(.+)/).map { .item(mark: "\($0.1).", text: String($0.2)) }
+    private static func isItem(_ line: String) -> Bool { line.wholeMatch(of: /([-*+]|\d+[.)])\s+.+/) != nil }
+
+    private static func item(_ line: String, level: Int) -> Box.Block {
+        let mark = line.prefix { !$0.isWhitespace }
+        return .item(mark: mark.first!.isNumber ? "\(mark.dropLast())." : "•",
+                     text: line.dropFirst(mark.count).trimmingCharacters(in: .whitespaces), level: level)
+    }
+
+    private static func indent(_ line: String) -> Int {
+        line.prefix(while: \.isWhitespace).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+    }
+
+    private static func quote(first: String, from lines: inout ArraySlice<String>) -> Box.Block {
+        let rest = lines.map { $0.trimmingCharacters(in: .whitespaces) }.prefix { $0.hasPrefix(">") }
+        lines = lines.dropFirst(rest.count)
+        return .quote(([first] + rest).map { $0.drop { $0 == ">" }.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: "\n").trimmingCharacters(in: .newlines))
     }
 
     /// Up to the closing fence, or to the end when there is none.

@@ -11,9 +11,29 @@ struct BoxView: View {
     let choose: (String) -> Void
     let close: () -> Void
     @State private var height: CGFloat = 0
+    /// How far down the content has been shown.
+    @State private var seen = BoxView.tallest
+    @State private var position = ScrollPosition()
 
+    static let width: CGFloat = 560
+    private static let margin: CGFloat = 16
     /// Longer content scrolls.
     private static let tallest: CGFloat = 340
+
+    /// The first part of `box` you don't see whole until you scroll; nil when it all fits.
+    static func firstHidden(in box: Box) -> Box.Block? {
+        func height(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.frame(width: width - 2 * margin)).fittingSize.height
+        }
+        var bottom: CGFloat = 0
+        if box.picture != nil { bottom = height(BoxContent(picture: box.picture, title: box.title)) + BoxContent.spacing }
+        for block in box.blocks {
+            bottom += height(BoxContent(blocks: [block]))
+            if bottom > tallest + 1 { return block }
+            bottom += BoxContent.spacing
+        }
+        return nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,27 +55,51 @@ struct BoxView: View {
                 .accessibilityLabel("Close the box")
             }
             ScrollView(.vertical) {
-                BoxContent(box: box, tint: tint)
+                BoxContent(blocks: box.blocks, picture: box.picture, title: box.title, tint: tint)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.maxY } action: { _, bottom in seen = bottom }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(height, Self.tallest))
+            .overlay(alignment: .bottom) { if height - seen > 8 { moreBelow } }
             ForEach(Array(box.choices.enumerated()), id: \.offset) { index, choice in
                 ChoiceButton(number: index + 1, choice: choice, tint: tint, shortcut: false) { choose(choice) }
             }
         }
-        .padding(.horizontal, 16).padding(.bottom, 16)
+        .padding(.horizontal, Self.margin).padding(.bottom, Self.margin)
+    }
+
+    /// The content fades out where it's cut, and a click goes on: scroll bars stay hidden until you scroll.
+    private var moreBelow: some View {
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: 64).allowsHitTesting(false)
+            Button { withAnimation { position.scrollTo(y: seen - 40) } } label: {
+                Label("More below", systemImage: "chevron.down")
+                    .font(.system(.caption, design: .rounded, weight: .semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color(white: 0.2), in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Show more, or scroll")
+        }
     }
 }
 
 /// What the agent shows, without the frame around it: the same in the box and in the conversation.
 struct BoxContent: View {
-    let box: Box
-    let tint: Color
+    var blocks: [Box.Block] = []
+    var picture: Box.Picture?
+    var title = ""
+    var tint = Color.accentColor
+
+    static let spacing: CGFloat = 9
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            if let image = box.picture?.image {
+        VStack(alignment: .leading, spacing: Self.spacing) {
+            if let image = picture?.image {
                 Image(decorative: image, scale: 2)
                     .resizable()
                     .scaledToFit()
@@ -63,9 +107,9 @@ struct BoxContent: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(false)
-                    .accessibilityLabel(box.title.isEmpty ? "Picture" : "Picture: \(box.title)")
+                    .accessibilityLabel(title.isEmpty ? "Picture" : "Picture: \(title)")
             }
-            ForEach(Array(box.blocks.enumerated()), id: \.offset) { _, block in view(of: block) }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in view(of: block) }
         }
         .font(.system(.callout, design: .rounded))
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,12 +122,20 @@ struct BoxContent: View {
             words(text).font(.system(.headline, design: .rounded)).accessibilityAddTraits(.isHeader)
         case .text(let text):
             words(text)
-        case .item(let mark, let text):
+        case .item(let mark, let text, let level):
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Text(mark).foregroundStyle(tint).monospacedDigit()
                 words(text)
             }
+            .padding(.leading, CGFloat(min(level, 5)) * 18)
             .accessibilityElement(children: .combine)
+        case .quote(let text):
+            words(text)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 12)
+                .overlay(alignment: .leading) { Capsule().fill(tint.opacity(0.6)).frame(width: 3) }
+        case .line:
+            Divider()
         case .code(let code, let language):
             CodeBlock(code: code, isDiff: ["diff", "patch"].contains(language))
         case .table(let header, let rows):

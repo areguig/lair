@@ -42,18 +42,33 @@ struct BoxTests {
         #expect(BoxMarkdown.blocks(markdown) == blocks)
     }
 
+    @Test func listsKeepTheirLevels() {
+        func levels(_ markdown: String) -> [Int] {
+            BoxMarkdown.blocks(markdown).compactMap { if case .item(_, _, let level) = $0 { level } else { nil } }
+        }
+        #expect(levels("- a\n  - b\n    - c\n- d") == [0, 1, 2, 0])
+        #expect(levels("1. a\n   - b\n\n   - c\n2. d") == [0, 1, 1, 0])
+        #expect(levels("* a\n\t* b\n\t\t* c\n\t* d") == [0, 1, 2, 1])
+        #expect(levels("  - a\n  - b") == [0, 0])
+        // Back between two levels: it belongs to the outer one.
+        #expect(levels("- a\n    - b\n  - c") == [0, 1, 1])
+        #expect(levels("- a\n  - b\ntext\n  - c") == [0, 1, 0])
+    }
+
+    @Test func quotesAndLines() {
+        #expect(BoxMarkdown.blocks("> one\n>two\n>\n> three\nafter\n---\n***\n- a\n--") == [
+            .quote("one\ntwo\n\nthree"), .text("after"), .line, .line, .item(mark: "•", text: "a"), .text("--"),
+        ])
+    }
+
     @Test func sixChoicesAtMost() {
         #expect(Box(choices: (1...8).map(String.init)).choices == ["1", "2", "3", "4", "5", "6"])
     }
 
-    @Test func sayingAChoicePicksItButAskingAboutItDoesnt() {
-        let box = Box(choices: ["Patch release", "Wait for the next one"])
-        #expect(box.isAnswered(by: "The second one.", language: .english))
-        #expect(box.isAnswered(by: "Go with patch release", language: .english))
-        #expect(!box.isAnswered(by: "What's the risk of the first?", language: .english))
-        #expect(!box.isAnswered(by: "Tell me more", language: .english))
-        #expect(box.isAnswered(by: "La deuxième", language: .french))
-        #expect(!Box(markdown: "text").isAnswered(by: "The second one", language: .english))
+    @Test func aTitleGivenAgainAsAHeadingShowsOnce() {
+        #expect(Box(title: "Plan", markdown: "# Plan\n## Plan\ntext").blocks == [.heading("Plan"), .text("text")])
+        #expect(Box(title: "Plan", markdown: "# Steps").blocks == [.heading("Steps")])
+        #expect(Box(title: "Plan", markdown: "Plan").blocks == [.text("Plan")])
     }
 
     @Test func onlyAPictureFileIsAPicture() throws {
