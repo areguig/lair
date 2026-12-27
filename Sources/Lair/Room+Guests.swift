@@ -171,14 +171,13 @@ extension Room {
         let heard = (try? await transcribe(samples)) ?? ""
         guard call.question != nil else { return }
         if heard.isEmpty { return call.state = .waiting }
-        resolveQuestion(of: call, with: Choices.pick(heard, from: call.questionChoices, language: call.agent.spokenLanguage) ?? heard)
+        resolveQuestion(of: call, with: heard)
     }
 
-    /// Typed or clicked in the question card, or in the notification; "2" picks the second choice.
+    /// Typed or clicked in the question card, or in the notification.
     func answerQuestion(of call: Call, with typed: String) {
-        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else { return }
-        let text = Choices.pick(typed, from: call.questionChoices, language: call.agent.spokenLanguage) ?? typed
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
         if call.state == .listening { _ = try? microphone.stopCapture() }
         if answering?.callID == call.id { answering = nil }
         resolveQuestion(of: call, with: text)

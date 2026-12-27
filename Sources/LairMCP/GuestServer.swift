@@ -34,8 +34,8 @@ public struct Guest: Hashable, Sendable {
 /// What a guest can do in the room. It talks to you; you don't start its turns.
 public protocol GuestHost: Sendable {
     func speak(_ text: String, from guest: Guest) async
-    /// Your answer, or nil if you didn't give one: one of `choices` when it picks one. Cancelled when the agent stops
-    /// waiting.
+    /// Your answer, or nil if you didn't give one: the choice you clicked, or your own words. Cancelled when the agent
+    /// stops waiting.
     func ask(_ question: String, choices: [String], from guest: Guest) async -> String?
     func left(_ guest: Guest) async
 }
@@ -67,8 +67,8 @@ public actor GuestServer {
                  Ask the user a question out loud, through Lair, and get their answer as text, spoken or typed. Use \
                  it when you need a decision to go on. One short question that can't be answered with a bare yes. \
                  For a choice, pass the options in `choices` (two to five, a few words each): they're read out and \
-                 shown as buttons, and you get back the one picked, or the user's own words if they said something \
-                 else. If they don't answer, carry on with what's safe or ask again later.
+                 shown as numbered buttons. You get back the one clicked, or the user's own words, such as "the \
+                 second one": work out what they mean. If they don't answer, carry on with what's safe or ask again later.
                  """,
              inputSchema: .object([
                  "type": "object",
