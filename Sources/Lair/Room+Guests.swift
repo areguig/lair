@@ -168,7 +168,7 @@ extension Room {
     }
 
     func hearReply(in call: Call, from samples: [Float]) async {
-        let heard = (try? await voice.transcribe(samples)) ?? ""
+        let heard = (try? await transcribe(samples)) ?? ""
         guard call.question != nil else { return }
         if heard.isEmpty { return call.state = .waiting }
         resolveQuestion(of: call, with: Choices.pick(heard, from: call.questionChoices, language: call.agent.spokenLanguage) ?? heard)

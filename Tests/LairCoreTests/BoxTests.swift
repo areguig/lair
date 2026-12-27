@@ -65,16 +65,6 @@ struct BoxTests {
         #expect(Box(choices: (1...8).map(String.init)).choices == ["1", "2", "3", "4", "5", "6"])
     }
 
-    @Test func sayingAChoicePicksItButAskingAboutItDoesnt() {
-        let box = Box(choices: ["Patch release", "Wait for the next one"])
-        #expect(box.choice(in: "The second one.", language: .english) == "Wait for the next one")
-        #expect(box.choice(in: "Go with patch release", language: .english) == "Patch release")
-        #expect(box.choice(in: "The first?", language: .english) == nil)
-        #expect(box.choice(in: "Tell me more", language: .english) == nil)
-        #expect(box.choice(in: "La deuxième", language: .french) == "Wait for the next one")
-        #expect(Box(markdown: "text").choice(in: "The second one", language: .english) == nil)
-    }
-
     @Test func aTitleGivenAgainAsAHeadingShowsOnce() {
         #expect(Box(title: "Plan", markdown: "# Plan\n## Plan\ntext").blocks == [.heading("Plan"), .text("text")])
         #expect(Box(title: "Plan", markdown: "# Steps").blocks == [.heading("Steps")])

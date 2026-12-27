@@ -159,7 +159,7 @@ import Testing
         #expect(agent.prompts == [picked("Wait") + "The second one"] && atlas.box == nil)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["What about the second one?", "Tell me more", "I can see two choices"])
+    @Test(.timeLimit(.minutes(1)), arguments: ["What about the second one?", "Is the second one better", "I can see two choices"])
     func talkingAboutTheChoicesKeepsItOpen(_ words: String) async {
         _ = room.open(box, from: "atlas")
         await say(words)

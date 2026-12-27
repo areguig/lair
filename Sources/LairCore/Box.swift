@@ -43,11 +43,6 @@ public struct Box: Hashable, Sendable {
         self.choices = Array(choices.prefix(Self.mostChoices))
     }
 
-    /// The choice that what you said picks, if any. A question about one doesn't.
-    public func choice(in said: String, language: Language) -> String? {
-        said.contains("?") ? nil : Choices.pick(said, from: choices, language: language)
-    }
-
     /// A picture file on this Mac, read once, no larger than the box can show.
     public struct Picture: Hashable, Sendable {
         public let image: CGImage

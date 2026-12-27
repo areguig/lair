@@ -47,7 +47,9 @@ extension Room {
             if call.inCall { call.state = .ready }
             return
         }
-        if let choice = call.box?.choice(in: prompt, language: call.agent.spokenLanguage) { dismissBox(of: call, picked: choice) }
+        if let choice = Choices.pick(prompt, from: call.box?.choices ?? [], language: call.agent.spokenLanguage) {
+            dismissBox(of: call, picked: choice)
+        }
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
     }
 
