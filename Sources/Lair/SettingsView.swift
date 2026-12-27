@@ -821,7 +821,20 @@ private struct GeneralSettings: View {
             }
             ResetSection(store: store)
             Section {
-                Text(Self.version).font(.caption).foregroundStyle(.secondary)
+                Toggle("Get release candidates", isOn: Binding(
+                    get: { store.config.takesReleaseCandidates(running: Updates.runningVersion) },
+                    set: { on in
+                        var config = store.config
+                        config.releaseCandidates = on
+                        store.save(config)
+                    }))
+            } footer: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("New versions early, to try them before everyone else. They can have bugs.")
+                    Text(Self.version)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -837,9 +850,8 @@ private struct GeneralSettings: View {
     }
 
     private static var version: String {
-        let info = Bundle.main.infoDictionary
-        guard let short = info?["CFBundleShortVersionString"] as? String else { return "Lair, development build" }
-        return "Lair \(short)" + ((info?["CFBundleVersion"] as? String).map { " (build \($0))" } ?? "")
+        guard let short = Updates.runningVersion else { return "Lair, development build" }
+        return "Lair \(short)" + ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String).map { " (build \($0))" } ?? "")
     }
 
     private func setOpensAtLogin(_ on: Bool) {

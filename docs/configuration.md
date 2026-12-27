@@ -55,6 +55,7 @@ These sit at the top level, beside `agents`. All are optional.
 | `silent` | `true` makes Lair write instead of speak |
 | `sounds` | Volume from 0 to 1, and the kinds to switch off (`listening`, `done`, `needsYou`, `problems`): `{ "volume": 0.5, "off": ["listening"] }` |
 | `terminal` | Where Continue at keyboard opens: `terminal` (the default), `iterm`, `ghostty` or `herdr` |
+| `releaseCandidates` | `true` offers release candidates as updates, `false` never does; unset means only while you run one |
 
 ## Souls
 
