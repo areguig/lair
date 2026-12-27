@@ -36,6 +36,9 @@ struct AddressingTests {
     @Test func hearsANameSpelledTheWayItSounds() {
         #expect(Addressing.split("Saige, check the backups", names: ["Sage"])?.name == "Sage")
         #expect(Addressing.split("Kloud. Run the tests", names: ["Claude"])?.name == "Claude")
+        #expect(Addressing.split("Margot, lance les tests", names: ["Claude", "Margo"])?.name == "Margo")
+        #expect(Addressing.name("Thibault", among: ["Claude", "Tibo"]) == "Tibo")
+        #expect(Addressing.split("Margot Martin, a customer, called", names: ["Margo"]) == nil)
     }
 
     @Test func aSoundAlikeNeedsACapitalAndAPause() {

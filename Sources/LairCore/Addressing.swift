@@ -99,14 +99,15 @@ public enum Addressing {
         return nil
     }
 
-    /// Soundex, with the first letter coded like the rest so C and S or K sound alike.
+    /// Soundex, with the first letter coded like the rest so C and S or K sound alike, and the French ways of writing a
+    /// final "o" taken as one: "Margot" sounds like Margo.
     static func soundKey(_ word: some StringProtocol) -> String {
         let codes: [Character: Character] = [
             "b": "1", "f": "1", "p": "1", "v": "1",
             "c": "2", "g": "2", "j": "2", "k": "2", "q": "2", "s": "2", "x": "2", "z": "2",
             "d": "3", "t": "3", "l": "4", "m": "5", "n": "5", "r": "6",
         ]
-        let letters = word.lowercased().filter(\.isLetter)
+        let letters = word.lowercased().filter(\.isLetter).replacing(/(e?au(lt|ld|d|t|x)?|ot)$/, with: "o")
         guard let first = letters.first else { return "" }
         var key = String(codes[first] ?? first)
         var last = codes[first]
