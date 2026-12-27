@@ -35,15 +35,16 @@ public struct CallServer: Sendable {
         name: "open_box",
         description: """
             Open a box at the top of the user's screen, to show what is better seen than heard. It replaces what the box showed. \
-            Give `content`, `image` or both, and `choices` when the user should pick one.
+            Give `content`, `image` or both, `choices` when the user should pick one, and `input` when they should type something.
             """,
         inputSchema: .object([
             "type": "object",
             "properties": .object([
                 "title": .object(["type": "string", "description": "A few words."]),
                 "content": .object(["type": "string", "description": "Markdown: headings, lists, tables, links and fenced code. Use ```diff for changes. Keep it short: the box is about 60 characters wide."]),
-                "image": .object(["type": "string", "description": "Full path of a picture on this Mac."]),
+                "image": .object(["type": "string", "description": "Full path of a picture on this Mac. It's shown first, above the content."]),
                 "choices": .object(["type": "array", "items": .object(["type": "string"]), "description": "Up to six short options, shown as buttons. Don't repeat them in content."]),
+                "input": .object(["type": "string", "description": "Adds a text field; this is the hint in it, such as \"Project name\". For exact text that speech recognition gets wrong: a name, a spelling, a foreign word. Never for a password: what's typed stays in the conversation."]),
             ]),
         ]))
     static let closeBox = Tool(name: "close_box", description: "Close the box you opened with open_box.",
@@ -51,10 +52,10 @@ public struct CallServer: Sendable {
 
     /// What `open_box` was given, as the agent wrote it.
     public struct BoxRequest: Equatable, Sendable {
-        public let title: String, content: String, image: String, choices: [String]
+        public let title: String, content: String, image: String, choices: [String], input: String
 
-        public init(title: String, content: String, image: String, choices: [String]) {
-            (self.title, self.content, self.image, self.choices) = (title, content, image, choices)
+        public init(title: String, content: String, image: String, choices: [String], input: String = "") {
+            (self.title, self.content, self.image, self.choices, self.input) = (title, content, image, choices, input)
         }
     }
 
@@ -146,9 +147,10 @@ public struct CallServer: Sendable {
             return (await ask(token, argument("name"), argument("question")), false)
         case Self.openBox.name where given.contains(.box):
             let request = BoxRequest(title: argument("title"), content: argument("content"), image: argument("image"),
-                                     choices: (arguments["choices"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty })
-            guard !request.content.isEmpty || !request.image.isEmpty || !request.choices.isEmpty
-            else { return ("Give content, an image or choices.", true) }
+                                     choices: (arguments["choices"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty },
+                                     input: argument("input"))
+            guard !request.content.isEmpty || !request.image.isEmpty || !request.choices.isEmpty || !request.input.isEmpty
+            else { return ("Give content, an image, choices or an input.", true) }
             // The box draws everything it holds, so a whole file would hold up the app.
             guard request.content.count <= Self.longestContent
             else { return ("Too long for the box. Show only the part that matters.", true) }

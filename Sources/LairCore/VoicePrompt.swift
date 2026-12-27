@@ -68,11 +68,13 @@ public enum VoicePrompt {
             - a comparison of two or more things (as a table),
             - more than three items or steps,
             - options for the user to pick from (as choices),
-            - a picture you made or found.
+            - a picture you made or found,
+            - a question about a name or an exact spelling, or a word you keep mishearing (with input, so the user can type it).
             You don't need to be asked. Markdown is fine in the box. Once it's open, say one short sentence and stop: the user \
             reads the rest, so never read the box out or sum up each part. For everything else, just talk. <show> is not the \
-            box: keep it for a link or a path you mention, and put code and commands in the box. Close the box with close_box \
-            when the talk has moved on.
+            box: keep it for a link or a path you mention, and put code and commands in the box. Lair closes the box when the \
+            user clicks or types in it, not when they answer out loud: then close it yourself with close_box, as you do when \
+            the talk has moved on.
             """
         case .french: """
             L'utilisateur a aussi un écran : l'outil open_box y ouvre une boîte, en haut. Appelle open_box d'abord, avant de \
@@ -81,11 +83,14 @@ public enum VoicePrompt {
             - une comparaison entre plusieurs choses (en tableau),
             - plus de trois éléments ou étapes,
             - des options parmi lesquelles l'utilisateur doit choisir (avec choices),
-            - une image que tu as faite ou trouvée.
+            - une image que tu as faite ou trouvée,
+            - une question sur un nom ou une orthographe exacte, ou un mot que tu entends mal (avec input, pour que \
+            l'utilisateur puisse l'écrire).
             N'attends pas qu'on te le demande. Le markdown est permis dans la boîte. Une fois ouverte, dis une seule phrase \
             courte et arrête-toi : l'utilisateur lit le reste, donc ne lis jamais la boîte et n'en résume pas chaque partie. \
             Pour tout le reste, parle simplement. <show> n'est pas la boîte : garde-le pour un lien ou un chemin que tu cites, et \
-            mets le code et les commandes dans la boîte. Ferme la boîte avec close_box quand on est passé à autre chose.
+            mets le code et les commandes dans la boîte. Lair ferme la boîte quand l'utilisateur clique ou écrit dedans, pas \
+            quand il répond à voix haute : dans ce cas, ferme-la toi-même avec close_box, comme quand on est passé à autre chose.
             """
         }
     }
@@ -202,10 +207,20 @@ public enum VoicePrompt {
         """
     }
 
-    /// The box is gone from the screen, put before your next turn: the agent can't see it. `picked` is the choice that closed it.
-    public static func boxClosed(_ title: String, picked: String?) -> String {
+    /// How you closed the box.
+    public enum BoxEnd: Sendable {
+        case closed, clicked(String), typed
+    }
+
+    /// The box is gone from the screen, put before your next words: the agent can't see it.
+    public static func boxClosed(_ title: String, _ end: BoxEnd) -> String {
         let box = title.isEmpty ? "The box" : "The box \"\(title)\""
-        return "(From Lair, not the user: \(box) is closed. " + (picked.map { "The user picked \"\($0)\".)" } ?? "The user closed it.)")
+        let how = switch end {
+        case .closed: "The user closed it."
+        case .clicked(let choice): "The user clicked \"\(choice)\"."
+        case .typed: "The user typed this answer in it, so it's spelled as they want it."
+        }
+        return "(From Lair, not the user: \(box) is closed. \(how))"
     }
 
     /// Context is a reminder, not the whole call; long answers keep their start.

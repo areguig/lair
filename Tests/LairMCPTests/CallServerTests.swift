@@ -6,7 +6,7 @@ import Testing
 struct CallServerTests {
     private func server(_ tools: Set<AgentTool> = [.askAgent]) -> CallServer {
         CallServer(tools: { $0.hasPrefix("call-") ? tools : nil }, ask: { token, name, question in "\(token) asked \(name): \(question)" },
-                   open: { "\($0) shows \($1.title)+\($1.content)+\($1.image)+\($1.choices.joined(separator: ","))" },
+                   open: { "\($0) shows \($1.title)+\($1.content)+\($1.image)+\($1.choices.joined(separator: ","))?\($1.input)" },
                    close: { "\($0) closed it" })
     }
 
@@ -60,7 +60,8 @@ struct CallServerTests {
         func open(_ arguments: String) async -> String { await send("tools/call", #"{"name":"open_box","arguments":\#(arguments)}"#, to: server) }
         #expect(await open(#"{"title":" T ","content":"C","image":"~/a.png","choices":["a","",3,"b"]}"#).contains("call-1 shows T+C+~"))
         #expect(await open(#"{"choices":["a","",3,"b"]}"#).contains("+a,b"))
-        #expect(await open(#"{"title":"T"}"#).contains(#""isError":true"#))
+        #expect(await open(#"{"input":" Project name "}"#).contains("?Project name"))
+        #expect(await open(#"{"title":"T","input":" "}"#).contains(#""isError":true"#))
         let long = String(repeating: "x", count: CallServer.longestContent + 1)
         #expect(await open(#"{"content":"\#(long)"}"#).contains("Too long"))
         #expect(await send("tools/call", #"{"name":"close_box"}"#, to: server).contains("call-1 closed it"))

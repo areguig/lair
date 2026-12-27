@@ -63,7 +63,7 @@ For this call. Settings › Agents has the usual length.
 
 ### The box under the notch
 
-Only while it's open. To pick one of its choices, say it, or its number.
+Only while it's open. To pick one of its choices, click it, or tell the agent which.
 
 | Say | What happens |
 |---|---|
@@ -125,7 +125,7 @@ For this call. Settings › Agents has the usual length.
 
 ### The box under the notch
 
-Only while it's open. To pick one of its choices, say it, or its number.
+Only while it's open. To pick one of its choices, click it, or tell the agent which.
 
 | Say | What happens |
 |---|---|

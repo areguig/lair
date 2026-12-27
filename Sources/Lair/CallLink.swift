@@ -52,7 +52,8 @@ import os
         }
         // Only now: you may have hung up while the picture was read, and the agent's next call has a token of its own.
         guard let id = access[token]?.callID, let room else { return nil }
-        return room.open(Box(title: request.title, markdown: request.content, picture: picture, choices: request.choices), from: id)
+        return room.open(Box(title: request.title, markdown: request.content, picture: picture, choices: request.choices,
+                             input: request.input.isEmpty ? nil : request.input), from: id)
     }
 
     private func close(token: String) -> String? {

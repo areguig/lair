@@ -86,6 +86,63 @@ import Testing
         room.hangUp(atlas)
     }
 
+    @Test(.timeLimit(.minutes(1))) func whatYouTypeIsYourAnswerLetterForLetter() async {
+        _ = room.open(Box(title: "Two ways", choices: ["Wait"], input: "Name"), from: "atlas")
+        room.type("close it", in: atlas)
+        #expect(atlas.box == nil)
+        await wait { !agent.prompts.isEmpty }
+        #expect(agent.prompts == [VoicePrompt.boxClosed("Two ways", .typed) + "\n\nclose it"])
+        #expect(atlas.lines.last { $0.role == .you }?.text == "close it")
+        room.hangUp(atlas)
+    }
+
+    /// The panel has the keyboard only while you type in the field.
+    @Test func theFieldTakesTheKeyboardOnlyWhenClicked() throws {
+        var sent: [String] = [], hasField = true
+        let panel = IslandPanel(contentRect: NSRect(x: -4000, y: 0, width: BoxView.width, height: 200),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hasField = { hasField }
+        panel.contentView = IslandHost(rootView: BoxView(
+            box: Box(title: "T", markdown: "text", input: "Project name"), agent: "Atlas", tint: .blue,
+            choose: { _ in }, type: { sent.append($0) }, close: {}).frame(width: BoxView.width))
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        settle(panel)
+        func find(_ view: NSView) -> NSTextField? { view as? NSTextField ?? view.subviews.lazy.compactMap(find).first }
+        let field = try #require(panel.contentView.flatMap(find))
+        #expect(!panel.isKeyWindow)
+        click(NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 60), in: panel)
+        #expect(!panel.isKeyWindow)
+
+        // What a click on the field does. A sent one would follow the mouse in a loop of its own, which ends the test run.
+        #expect(field.needsPanelToBecomeKey)
+        panel.makeKey()
+        panel.makeFirstResponder(field)
+        #expect(panel.isKeyWindow)
+        panel.returnKeyboard()
+        #expect(panel.isKeyWindow)
+        let editor = try #require(panel.firstResponder as? NSTextView)
+        editor.insertText("Łódź-kit ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle(panel)
+        editor.insertNewline(nil)
+        settle(panel)
+        #expect(sent == ["Łódź-kit"])
+
+        panel.makeFirstResponder(nil)
+        panel.returnKeyboard()
+        #expect(!panel.isKeyWindow && panel.isVisible)
+        hasField = false
+        #expect(!panel.canBecomeKey)
+    }
+
+    @Test(arguments: [([], nil, "Say only the gist"), (["a"], nil, "clicks one, or says it"), ([], "Name", "types it, or says it"),
+                      (["a"], "Name", "clicks one, types, or says it")] as [([String], String?, String)])
+    func theAgentLearnsHowYouCanAnswer(_ choices: [String], _ input: String?, _ expected: String) {
+        #expect(room.open(Box(title: "T", choices: choices, input: input), from: "atlas").contains(expected))
+    }
+
     @Test(.timeLimit(.minutes(1))) func aClickWhileItTalksCutsIn() async {
         atlas.turn = Task { await room.converse(in: atlas, prompt: "Compare them", speech: 0, start: Room.clock.now) }
         atlas.state = .thinking
@@ -116,8 +173,8 @@ import Testing
         #expect(atlas.pendingApproval?.id == "shell")
     }
 
-    /// What the agent hears before your words once a choice closed the box.
-    private func picked(_ choice: String) -> String { VoicePrompt.boxClosed(box.title, picked: choice) + "\n\n" }
+    /// What the agent hears before your words once you clicked a choice.
+    private func picked(_ choice: String) -> String { VoicePrompt.boxClosed(box.title, .clicked(choice)) + "\n\n" }
 
     /// Says `words` to the agent, and waits until Lair or the agent has them.
     private func say(_ words: String) async {
@@ -135,7 +192,7 @@ import Testing
         #expect(atlas.box == nil && agent.prompts.isEmpty && atlas.state == .ready)
         await say("What's next?")
         await say("And then?")
-        #expect(agent.prompts == [VoicePrompt.boxClosed("Two ways", picked: nil) + "\n\nWhat's next?", "And then?"])
+        #expect(agent.prompts == [VoicePrompt.boxClosed("Two ways", .closed) + "\n\nWhat's next?", "And then?"])
     }
 
     /// It closed it itself, or opened another: nothing to tell.
@@ -153,14 +210,9 @@ import Testing
         #expect(agent.prompts == ["Close it"])
     }
 
-    @Test(.timeLimit(.minutes(1))) func sayingAChoiceClosesTheBox() async {
-        _ = room.open(box, from: "atlas")
-        await say("The second one")
-        #expect(agent.prompts == [picked("Wait") + "The second one"] && atlas.box == nil)
-    }
-
-    @Test(.timeLimit(.minutes(1)), arguments: ["What about the second one?", "Is the second one better", "I can see two choices"])
-    func talkingAboutTheChoicesKeepsItOpen(_ words: String) async {
+    /// Lair doesn't work out whether you picked one: the agent does, and closes the box.
+    @Test(.timeLimit(.minutes(1)), arguments: ["Wait", "The second one", "I can see two choices"])
+    func whatYouSayGoesToTheAgentAndTheBoxStays(_ words: String) async {
         _ = room.open(box, from: "atlas")
         await say(words)
         #expect(agent.prompts == [words] && atlas.box == box)
@@ -257,16 +309,7 @@ import Testing
         let (window, scroll) = try drawn(box)
         defer { window.close() }
         let bottom = scroll.convert(scroll.bounds, to: nil).minY
-        func click() {
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = NSEvent.mouseEvent(
-                    with: type, location: NSPoint(x: window.frame.width / 2, y: bottom + 10), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                    eventNumber: 0, clickCount: 1, pressure: 1)
-                if let event { window.sendEvent(event) }
-            }
-            settle(window)
-        }
+        func click() { self.click(NSPoint(x: window.frame.width / 2, y: bottom + 10), in: window) }
         #expect(scroll.documentVisibleRect.minY == 0)
         click()
         let first = scroll.documentVisibleRect.minY
@@ -276,7 +319,7 @@ import Testing
     }
 
     private func drawn(_ box: Box) throws -> (NSWindow, NSScrollView) {
-        let view = BoxView(box: box, agent: "Atlas", tint: .blue, choose: { _ in }, close: {}).frame(width: BoxView.width)
+        let view = BoxView(box: box, agent: "Atlas", tint: .blue, choose: { _ in }, type: { _ in }, close: {}).frame(width: BoxView.width)
         let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: BoxView.width, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
@@ -287,6 +330,17 @@ import Testing
         return (window, try #require(window.contentView.flatMap(find)))
     }
 
+    private func click(_ place: NSPoint, in window: NSWindow) {
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return }
+        window.sendEvent(down)
+        window.sendEvent(up)
+        settle(window)
+    }
+
     private func settle(_ window: NSWindow) {
         for _ in 0..<40 { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     }
@@ -295,7 +349,8 @@ import Testing
     @Test func theLargestBoxFits() {
         let model = IslandModel()
         let long = Box(title: String(repeating: "Long title ", count: 12), markdown: String(repeating: "Line of text\n\n", count: 80),
-                       choices: Array(repeating: String(repeating: "a long choice ", count: 3), count: 6))
+                       choices: Array(repeating: String(repeating: "a long choice ", count: 3), count: 6),
+                       input: "A hint")
         _ = room.open(long, from: "atlas")
         let host = NSHostingView(rootView: IslandView(room: room, model: model))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Island.canvas), styleMask: [.borderless], backing: .buffered, defer: false)
