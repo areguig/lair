@@ -13,8 +13,8 @@ import SwiftUI
 
     private let room: Room
     private let model = IslandModel()
-    private let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Island.canvas),
-                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    private let panel = IslandPanel(contentRect: NSRect(origin: .zero, size: Island.canvas),
+                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private var pointer: Timer?
     private var screenObserver: NSObjectProtocol?
 
@@ -29,7 +29,10 @@ import SwiftUI
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
-        panel.contentView = NSHostingView(rootView: IslandView(room: room, model: model))
+        // A click on a button leaves the keyboard with the app you're in; only one in the box's text field takes it.
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hasField = { [weak room] in room?.focused?.box?.input != nil }
+        panel.contentView = IslandHost(rootView: IslandView(room: room, model: model))
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.place() } }
@@ -72,6 +75,7 @@ import SwiftUI
     }
 
     private func followPointer() {
+        panel.returnKeyboard()
         guard NSEvent.pressedMouseButtons == 0 else { return }
         let mouse = NSEvent.mouseLocation, frame = panel.frame, size = model.size
         let island = NSRect(x: frame.midX - size.width / 2, y: frame.maxY - model.metrics.top - size.height,
@@ -80,6 +84,26 @@ import SwiftUI
         panel.ignoresMouseEvents = !inside
         if model.hovering != inside { model.hovering = inside }
     }
+}
+
+/// Takes the keyboard while you type in the box's text field, without bringing Lair to the front.
+final class IslandPanel: NSPanel {
+    var hasField: () -> Bool = { false }
+
+    override var canBecomeKey: Bool { hasField() }
+
+    /// Once nothing is being typed, the keyboard goes back to the app you're in. A panel only lets go of it by leaving
+    /// the screen.
+    func returnKeyboard() {
+        guard isKeyWindow, !(firstResponder is NSText) else { return }
+        orderOut(nil)
+        orderFrontRegardless()
+    }
+}
+
+/// Asks for the keyboard only for a text field, which asks for itself.
+final class IslandHost<Content: View>: NSHostingView<Content> {
+    override var needsPanelToBecomeKey: Bool { false }
 }
 
 /// What the view and its window share: the notch's shape, the island's drawn size, and whether the pointer's on it.
@@ -165,7 +189,8 @@ struct IslandView: View {
                 case .live:
                     live(call, tint: tint)
                     if let box = call.box {
-                        BoxView(box: box, agent: call.agent.name, tint: tint) { room.choose($0, in: call) } close: { room.dismissBox(of: call) }
+                        BoxView(box: box, agent: call.agent.name, tint: tint, choose: { room.choose($0, in: call) },
+                                type: { room.type($0, in: call) }, close: { room.dismissBox(of: call) })
                             // A new box starts at its top.
                             .id(box)
                     }

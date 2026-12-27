@@ -47,7 +47,7 @@ Lair updates itself: when a new version is out, **Install Lair …** appears in 
 - **Run several agents.** The one in focus speaks; the others tell you in one line when they're done or need you. Start with a name to switch: "Iris, …". Give each one a role, such as Security, to tell them apart.
 - **Pass it on.** "Nova, ask Claude what it thinks." Nova asks Claude and tells you the answer.
 - **Steer by voice.** "Switch to Opus", "think harder", "be brief", "go silent".
-- **See what's better seen.** The agent can open a box under the notch with a comparison, code, a picture or options to pick from. Click one or say it; "close it" closes the box.
+- **See what's better seen.** The agent can open a box under the notch with a comparison, code, a picture, options to pick from, or a field to type a name it can't hear right. Click, type or just say it; "close it" closes the box.
 
 **Stay in control**
 - **Approve your way.** By voice, in the panel, from the notch or a notification. Say yes once, to all until the turn ends, or always. Nothing is approved unless you said so.

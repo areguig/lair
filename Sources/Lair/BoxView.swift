@@ -9,16 +9,17 @@ struct BoxView: View {
     let agent: String
     let tint: Color
     let choose: (String) -> Void
+    let type: (String) -> Void
     let close: () -> Void
     @State private var height: CGFloat = 0
     /// How far down the content has been shown.
-    @State private var seen = BoxView.tallest
+    @State private var seen: CGFloat = 0
     @State private var position = ScrollPosition()
 
     static let width: CGFloat = 560
     private static let margin: CGFloat = 16
-    /// Longer content scrolls.
-    private static let tallest: CGFloat = 340
+    /// Longer content scrolls. The text field takes its room from it, so the largest box still fits the window.
+    private static func tallest(_ box: Box) -> CGFloat { box.input == nil ? 340 : 300 }
 
     /// The first part of `box` you don't see whole until you scroll; nil when it all fits.
     static func firstHidden(in box: Box) -> Box.Block? {
@@ -29,7 +30,7 @@ struct BoxView: View {
         if box.picture != nil { bottom = height(BoxContent(picture: box.picture, title: box.title)) + BoxContent.spacing }
         for block in box.blocks {
             bottom += height(BoxContent(blocks: [block]))
-            if bottom > tallest + 1 { return block }
+            if bottom > tallest(box) + 1 { return block }
             bottom += BoxContent.spacing
         }
         return nil
@@ -61,11 +62,12 @@ struct BoxView: View {
             .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.maxY } action: { _, bottom in seen = bottom }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(height, Self.tallest))
-            .overlay(alignment: .bottom) { if height - seen > 8 { moreBelow } }
+            .frame(height: min(height, Self.tallest(box)))
+            .overlay(alignment: .bottom) { if seen > 0, height - seen > 8 { moreBelow } }
             ForEach(Array(box.choices.enumerated()), id: \.offset) { index, choice in
                 ChoiceButton(number: index + 1, choice: choice, tint: tint, shortcut: false) { choose(choice) }
             }
+            if let hint = box.input { BoxField(hint: hint, tint: tint, send: type) }
         }
         .padding(.horizontal, Self.margin).padding(.bottom, Self.margin)
     }
@@ -86,6 +88,44 @@ struct BoxView: View {
             .help("Show more, or scroll")
         }
     }
+}
+
+/// Where you type what speech recognition would get wrong. It takes the keyboard only once you click it, and gives it back
+/// when you press Escape.
+private struct BoxField: View {
+    let hint: String
+    let tint: Color
+    let send: (String) -> Void
+    @State private var draft = ""
+
+    private var isBlank: Bool { draft.allSatisfy(\.isWhitespace) }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(hint, text: $draft)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .onSubmit(submit)
+                .onExitCommand { NSApp.keyWindow?.makeFirstResponder(nil) }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Color.primary.opacity(0.1), in: Capsule())
+                .outlined(Capsule(), tint, opacity: 0.35)
+            Button(action: submit) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 28, height: 28)
+                    .background(Color.primary.opacity(isBlank ? 0.3 : 1), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isBlank)
+            .help("Send (Return)")
+            .accessibilityLabel("Send what you typed")
+        }
+        .font(.system(.callout, design: .rounded))
+    }
+
+    private func submit() { if !isBlank { send(draft) } }
 }
 
 /// What the agent shows, without the frame around it: the same in the box and in the conversation.

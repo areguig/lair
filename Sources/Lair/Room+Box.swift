@@ -24,16 +24,26 @@ extension Room {
         let hidden = BoxView.firstHidden(in: box).map {
             " It doesn't all fit: the user has to scroll to see it from \"\($0.opening)\" on, so say there's more below."
         } ?? ""
-        return "The box is open." + hidden + (box.choices.isEmpty ? " Say only the gist, in one short sentence."
-            : " Ask which one in a few words, without listing them, and end your turn: the user clicks or says it.")
+        let next = switch (box.choices.isEmpty, box.input == nil) {
+        case (true, true): "Say only the gist, in one short sentence."
+        case (false, true): "Ask which one in a few words, without listing them, and end your turn: the user clicks one, or says it."
+        case (true, false): "Ask for it in a few words, and end your turn: the user types it, or says it."
+        case (false, false): "Ask in a few words, without listing the choices, and end your turn: the user clicks one, types, or says it."
+        }
+        return "The box is open.\(hidden) \(next)"
     }
 
-    /// You closed the box, or answered it with `picked`. The agent hears of it with your next words.
-    func dismissBox(of call: Call, picked: String? = nil) {
+    /// You closed the box, or answered in it. The agent hears of it with your next words.
+    func dismissBox(of call: Call, _ end: VoicePrompt.BoxEnd = .closed) {
         guard let box = call.box else { return }
         call.box = nil
-        call.context.append(VoicePrompt.boxClosed(box.title, picked: picked))
-        Self.log.notice("\(call.id, privacy: .public): box closed, \(picked == nil ? "by you" : "a choice was picked", privacy: .public)")
+        call.context.append(VoicePrompt.boxClosed(box.title, end))
+        let how = switch end {
+        case .closed: "by you"
+        case .clicked: "a choice was clicked"
+        case .typed: "an answer was typed"
+        }
+        Self.log.notice("\(call.id, privacy: .public): box closed, \(how, privacy: .public)")
     }
 
     func closeBox(from callID: String) -> String {
@@ -44,9 +54,14 @@ extension Room {
     }
 
     /// A clicked choice is your answer, as if you had said it.
-    func choose(_ choice: String, in call: Call) {
+    func choose(_ choice: String, in call: Call) { answerBox(of: call, with: choice, .clicked(choice)) }
+
+    /// So is what you type: it reaches the agent letter for letter.
+    func type(_ text: String, in call: Call) { answerBox(of: call, with: text, .typed) }
+
+    private func answerBox(of call: Call, with words: String, _ end: VoicePrompt.BoxEnd) {
         guard call.inCall, call.box != nil, !call.awaitsYou else { return }
-        dismissBox(of: call, picked: choice)
+        dismissBox(of: call, end)
         if call.state == .listening {
             answering = nil
             _ = try? microphone.stopCapture()
@@ -55,6 +70,6 @@ extension Room {
         }
         call.state = .thinking
         speaker?.play(.sent)
-        call.turn = Task { await converse(in: call, prompt: choice, speech: 0, start: Self.clock.now) }
+        call.turn = Task { await converse(in: call, prompt: words, speech: 0, start: Self.clock.now) }
     }
 }

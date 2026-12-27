@@ -9,6 +9,8 @@ public struct Box: Hashable, Sendable {
     public let picture: Picture?
     /// Options to pick from; the one you click is your answer.
     public let choices: [String]
+    /// What to type in the box's text field, such as "Project name"; nil for no field.
+    public let input: String?
 
     public enum Block: Hashable, Sendable {
         case heading(String)
@@ -34,13 +36,14 @@ public struct Box: Hashable, Sendable {
 
     public static let mostChoices = 6
 
-    public init(title: String = "", markdown: String = "", picture: Picture? = nil, choices: [String] = []) {
+    public init(title: String = "", markdown: String = "", picture: Picture? = nil, choices: [String] = [], input: String? = nil) {
         self.title = title
         let blocks = BoxMarkdown.blocks(markdown)
         // Agents often give the title again as a heading.
         self.blocks = blocks.first == .heading(title) ? Array(blocks.dropFirst()) : blocks
         self.picture = picture
         self.choices = Array(choices.prefix(Self.mostChoices))
+        self.input = input
     }
 
     /// A picture file on this Mac, read once, no larger than the box can show.
