@@ -1,4 +1,3 @@
-import FluidAudio
 import Foundation
 import LairCore
 @testable import LairVoice
@@ -13,12 +12,6 @@ struct VoiceModelsTests {
                             "~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v2",
                             "~/Library/Application Support/FluidAudio/Models/silero-vad",
                             "~/Library/Application Support/Lair/pocket"])
-    }
-
-    @Test func startsOnTheOlderModelOnlyWhileUltraIsMissing() {
-        #expect(VoiceModels.startingModel { _ in false } == .ultra)
-        #expect(VoiceModels.startingModel { $0 == .v3 } == .v3)
-        #expect(VoiceModels.startingModel { _ in true } == .ultra)
     }
 
     @Test func eachLanguageIsSpokenByItsOwnModel() {

@@ -17,8 +17,7 @@ public actor VoiceModels {
 
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "lair", category: "voice")
 
-    private var asr: AsrManager?
-    private var upgrade: Task<Void, Never>?
+    private let recognition = SpeechRecognition()
     private var vad: VadManager?
     /// One engine per language, only created here: each starts when something first speaks in its language.
     private nonisolated let pockets = Dictionary(uniqueKeysWithValues: LairCore.Language.allCases.map {
@@ -57,45 +56,12 @@ public actor VoiceModels {
     /// `progress` may be called from any queue.
     public func load(warmUpVoice: String, progress: (@Sendable (Progress) -> Void)? = nil) async throws {
         progress?(.recognition(0))
-        let version = Self.startingModel { AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: $0), version: $0) }
-        asr = try await Self.recognizer(version) { progress?(.recognition($0)) }
+        try await recognition.load { progress?(.recognition($0)) }
         progress?(.voices)
         // The first start downloads the voice model; the first synthesis warms it up, so pay for both now.
         _ = try await speech(for: "Ready.", voice: warmUpVoice, language: .english)
         await loadDetection()
-        if version != .ultra { upgradeRecognition() }
-    }
-
-    /// Ultra, unless only the model it replaced is on this Mac: right after an update, or offline since.
-    static func startingModel(isOnDisk: (AsrModelVersion) -> Bool) -> AsrModelVersion {
-        !isOnDisk(.ultra) && isOnDisk(.v3) ? .v3 : .ultra
-    }
-
-    private static func recognizer(_ version: AsrModelVersion,
-                                   progress: (@Sendable (Double) -> Void)? = nil) async throws -> AsrManager {
-        let models = try await AsrModels.downloadAndLoad(version: version) { progress?($0.fractionCompleted) }
-        let asr = AsrManager()
-        try await asr.loadModels(models)
-        return asr
-    }
-
-    /// Downloads Ultra while the older model does the hearing, then swaps it in. A failed download is tried again at the
-    /// next launch, and picks up where it stopped.
-    private func upgradeRecognition() {
-        guard upgrade == nil else { return }
-        upgrade = Task {
-            do {
-                let ultra = try await Self.recognizer(.ultra)
-                // Heard once before it takes over: a model that loads but can't run never replaces one that works.
-                _ = try await Self.transcribe([Float](repeating: 0, count: 16_000), with: ultra)
-                // Something being transcribed now finishes on the older model.
-                asr = ultra
-                Self.log.notice("speech recognition upgraded to Parakeet Ultra")
-            } catch {
-                Self.log.error("speech recognition stays on Parakeet v3: \(error.localizedDescription, privacy: .public)")
-            }
-            upgrade = nil
-        }
+        Task { await recognition.upgrade() }
     }
 
     /// Only listening for answers needs it; without it you press the key as before.
@@ -122,14 +88,7 @@ public actor VoiceModels {
 
     /// 16 kHz mono samples to text. `names` are the agents', which the model favours over words that sound alike.
     public func transcribe(_ samples: [Float], names: [String] = []) async throws -> String {
-        guard let asr else { throw Failure.notLoaded }
-        await asr.setCustomVocabulary(names.map { CustomVocabularyTerm(text: $0) })
-        return try await Self.transcribe(samples, with: asr)
-    }
-
-    private static func transcribe(_ samples: [Float], with asr: AsrManager) async throws -> String {
-        var decoderState = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        return try await asr.transcribe(samples, decoderState: &decoderState).text
+        try await recognition.transcribe(samples, names: names)
     }
 
     /// The Pocket TTS model that speaks `language`.
