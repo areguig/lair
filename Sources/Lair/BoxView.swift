@@ -98,7 +98,7 @@ private struct BoxField: View {
     let send: (String) -> Void
     @State private var draft = ""
 
-    private var text: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isBlank: Bool { draft.allSatisfy(\.isWhitespace) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -115,17 +115,17 @@ private struct BoxField: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.black)
                     .frame(width: 28, height: 28)
-                    .background(Color.primary.opacity(text.isEmpty ? 0.3 : 1), in: Circle())
+                    .background(Color.primary.opacity(isBlank ? 0.3 : 1), in: Circle())
             }
             .buttonStyle(.plain)
-            .disabled(text.isEmpty)
+            .disabled(isBlank)
             .help("Send (Return)")
             .accessibilityLabel("Send what you typed")
         }
         .font(.system(.callout, design: .rounded))
     }
 
-    private func submit() { if !text.isEmpty { send(text) } }
+    private func submit() { if !isBlank { send(draft) } }
 }
 
 /// What the agent shows, without the frame around it: the same in the box and in the conversation.

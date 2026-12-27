@@ -124,11 +124,13 @@ import Testing
         panel.returnKeyboard()
         #expect(panel.isKeyWindow)
         let editor = try #require(panel.firstResponder as? NSTextView)
-        editor.insertText("Łódź-kit ", replacementRange: NSRange(location: NSNotFound, length: 0))
-        settle(panel)
-        editor.insertNewline(nil)
-        settle(panel)
-        #expect(sent == ["Łódź-kit"])
+        for (typed, expected) in [("  ", []), ("Łódź-kit ", ["  Łódź-kit "])] {
+            editor.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
+            settle(panel)
+            field.sendAction(field.action, to: field.target)
+            settle(panel)
+            #expect(sent == expected)
+        }
 
         panel.makeFirstResponder(nil)
         panel.returnKeyboard()
