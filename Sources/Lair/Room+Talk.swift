@@ -63,7 +63,7 @@ extension Room {
 
     func transcribe(_ samples: [Float]) async throws -> String {
         if let transcriber { return try await transcriber(samples) }
-        return try await voice.transcribe(samples)
+        return try await voice.transcribe(samples, names: calls.map(\.agent.name))
     }
 
     /// Ties what you said to the request on screen now: by the time it's read, a click may have brought up the next one.

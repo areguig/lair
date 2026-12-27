@@ -120,9 +120,10 @@ public actor VoiceModels {
         return detector
     }
 
-    /// 16 kHz mono samples to text.
-    public func transcribe(_ samples: [Float]) async throws -> String {
+    /// 16 kHz mono samples to text. `names` are the agents', which the model favours over words that sound alike.
+    public func transcribe(_ samples: [Float], names: [String] = []) async throws -> String {
         guard let asr else { throw Failure.notLoaded }
+        await asr.setCustomVocabulary(names.map { CustomVocabularyTerm(text: $0) })
         return try await Self.transcribe(samples, with: asr)
     }
 
