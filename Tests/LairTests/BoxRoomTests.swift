@@ -97,7 +97,7 @@ import Testing
     }
 
     /// The panel has the keyboard only while you type in the field.
-    @Test func theFieldTakesTheKeyboardOnlyWhenClicked() throws {
+    @Test func theFieldTakesTheKeyboardOnlyWhenClicked() async throws {
         var sent: [String] = [], hasField = true
         let panel = IslandPanel(contentRect: NSRect(x: -4000, y: 0, width: BoxView.width, height: 200),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -109,11 +109,11 @@ import Testing
             choose: { _ in }, type: { sent.append($0) }, close: {}).frame(width: BoxView.width))
         panel.orderFrontRegardless()
         defer { panel.close() }
-        settle(panel)
+        try await settle(panel)
         func find(_ view: NSView) -> NSTextField? { view as? NSTextField ?? view.subviews.lazy.compactMap(find).first }
         let field = try #require(panel.contentView.flatMap(find))
         #expect(!panel.isKeyWindow)
-        click(NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 60), in: panel)
+        try await click(NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 60), in: panel)
         #expect(!panel.isKeyWindow)
 
         // What a click on the field does. A sent one would follow the mouse in a loop of its own, which ends the test run.
@@ -126,9 +126,9 @@ import Testing
         let editor = try #require(panel.firstResponder as? NSTextView)
         for (typed, expected) in [("  ", []), ("Łódź-kit ", ["  Łódź-kit "])] {
             editor.insertText(typed, replacementRange: NSRange(location: NSNotFound, length: 0))
-            settle(panel)
+            try await settle(panel)
             field.sendAction(field.action, to: field.target)
-            settle(panel)
+            try await settle(panel)
             #expect(sent == expected)
         }
 
@@ -297,42 +297,42 @@ import Testing
     }
 
     /// What it tells the agent is what the island draws.
-    @Test(arguments: [3, 6, 9, 10, 11, 12, 13, 20]) func whatItSaysIsHiddenIsWhatScrolls(_ lines: Int) throws {
+    @Test(arguments: [3, 6, 9, 10, 11, 12, 13, 20]) func whatItSaysIsHiddenIsWhatScrolls(_ lines: Int) async throws {
         let box = Box(title: "T", markdown: (1...lines).map { "Line \($0)" }.joined(separator: "\n\n"))
-        let (window, scroll) = try drawn(box)
+        let (window, scroll) = try await drawn(box)
         defer { window.close() }
         let overflows = try #require(scroll.documentView).frame.height > scroll.contentSize.height + 1
         #expect((BoxView.firstHidden(in: box) != nil) == overflows)
     }
 
     /// "More below" shows the rest, and goes away at the end.
-    @Test func clickingMoreBelowScrolls() throws {
+    @Test func clickingMoreBelowScrolls() async throws {
         let box = Box(title: "T", markdown: (1...30).map { "Line \($0)" }.joined(separator: "\n\n"))
-        let (window, scroll) = try drawn(box)
+        let (window, scroll) = try await drawn(box)
         defer { window.close() }
         let bottom = scroll.convert(scroll.bounds, to: nil).minY
-        func click() { self.click(NSPoint(x: window.frame.width / 2, y: bottom + 10), in: window) }
+        func click() async throws { try await self.click(NSPoint(x: window.frame.width / 2, y: bottom + 10), in: window) }
         #expect(scroll.documentVisibleRect.minY == 0)
-        click()
+        try await click()
         let first = scroll.documentVisibleRect.minY
         #expect(first > 200)
-        click()
+        try await click()
         #expect(abs(scroll.documentVisibleRect.maxY - (scroll.documentView?.frame.height ?? 0)) < 1)
     }
 
-    private func drawn(_ box: Box) throws -> (NSWindow, NSScrollView) {
+    private func drawn(_ box: Box) async throws -> (NSWindow, NSScrollView) {
         let view = BoxView(box: box, agent: "Atlas", tint: .blue, choose: { _ in }, type: { _ in }, close: {}).frame(width: BoxView.width)
         let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: BoxView.width, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
         // A window that isn't on screen takes no clicks.
         window.orderFrontRegardless()
-        settle(window)
+        try await settle(window)
         func find(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap(find).first }
         return (window, try #require(window.contentView.flatMap(find)))
     }
 
-    private func click(_ place: NSPoint, in window: NSWindow) {
+    private func click(_ place: NSPoint, in window: NSWindow) async throws {
         func event(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
@@ -340,15 +340,19 @@ import Testing
         guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return }
         window.sendEvent(down)
         window.sendEvent(up)
-        settle(window)
+        try await settle(window)
     }
 
-    private func settle(_ window: NSWindow) {
-        for _ in 0..<40 { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    /// Lets SwiftUI draw. It leaves the main thread to the other tests meanwhile: holding it makes them run out of time.
+    private func settle(_ window: NSWindow) async throws {
+        for _ in 0..<10 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     /// Long content stays inside the window the island is drawn in.
-    @Test func theLargestBoxFits() {
+    @Test func theLargestBoxFits() async throws {
         let model = IslandModel()
         let long = Box(title: String(repeating: "Long title ", count: 12), markdown: String(repeating: "Line of text\n\n", count: 80),
                        choices: Array(repeating: String(repeating: "a long choice ", count: 3), count: 6),
@@ -358,7 +362,7 @@ import Testing
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Island.canvas), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        settle(window)
+        try await settle(window)
         #expect(model.size.height > 400 && model.size.height <= Island.canvas.height)
         window.close()
     }
