@@ -99,6 +99,11 @@ public struct VoiceGuide: Sendable {
                 entry("Speaks again", .command(.silent(false)),
                       ["Speak again", "Talk to me again"], ["Reparle-moi", "Mode vocal"]),
             ].compactMap(\.self)),
+            Section(title: "The box under the notch", note: "Only while it's open. To pick one of its choices, say it, or its number.", entries: [
+                entry("Closes it", .command(.closeBox),
+                      ["Close it", "Close that", "Close this", "Close the box", "Close that box", "Close this box", "Hide it", "Hide the box"],
+                      ["Ferme-la", "Ferme ça", "Ferme la boîte", "Ferme cette boîte", "Fermer la boîte", "Cache-la", "Cache ça", "Cache la boîte"]),
+            ].compactMap(\.self)),
         ]
     }
 

@@ -11,16 +11,18 @@ public enum VoiceCommand: Equatable, Sendable {
     case answers(AgentConfig.Answers)
     /// Silent mode on or off.
     case silent(Bool)
+    /// Only while the box is open; otherwise "close it" is for the agent.
+    case closeBox
 
     /// nil when the transcript is a normal request for the agent. Each language has its own phrases, so an English
     /// agent never reacts to French and the other way round.
     public static func parse(_ transcript: String, language: Language) -> VoiceCommand? {
-        // A question mark means a question, whatever the words say.
-        if transcript.contains("?") { return nil }
         let vocabulary = vocabulary(for: language)
         var words = normalize(transcript)
         stripFillers(&words, vocabulary)
         guard !words.isEmpty, words.count <= 7 else { return nil }
+        // "Can you close the box?" asks for it, but otherwise a question mark means a question, whatever the words say.
+        if transcript.contains("?") { return vocabulary.phrases[words.joined(separator: " ")] == .closeBox ? .closeBox : nil }
         if vocabulary.questionStarters.contains(words[0]) { return nil }
 
         if let command = vocabulary.phrases[words.joined(separator: " ")] { return command }
@@ -65,9 +67,11 @@ public enum VoiceCommand: Equatable, Sendable {
             "normal answers": .answers(.normal),
             "go silent": .silent(true), "silent mode": .silent(true),
             "speak again": .silent(false), "talk to me again": .silent(false),
+            "close it": .closeBox, "close that": .closeBox, "close this": .closeBox, "close the box": .closeBox,
+            "close that box": .closeBox, "close this box": .closeBox, "hide it": .closeBox, "hide the box": .closeBox,
         ],
         questionStarters: ["why", "what", "how", "is", "does", "can", "should", "which", "when", "where", "who"],
-        leadFillers: [["can", "you"], ["could", "you"], ["okay"], ["ok"], ["hey"], ["please"], ["now"]],
+        leadFillers: [["can", "you"], ["you", "can"], ["could", "you"], ["okay"], ["ok"], ["hey"], ["please"], ["now"]],
         trailFillers: [["please"], ["now"], ["thanks"]],
         notModel: ["it", "that", "this", "them", "those", "these", "another", "other", "one", "different", "a", "the",
                    "something", "mode", "thinking", "effort"],
@@ -88,6 +92,8 @@ public enum VoiceCommand: Equatable, Sendable {
             "reponses normales": .answers(.normal),
             "mode silencieux": .silent(true), "passe en mode silencieux": .silent(true), "tais toi": .silent(true),
             "reparle moi": .silent(false), "mode vocal": .silent(false),
+            "ferme la": .closeBox, "ferme ca": .closeBox, "ferme la boite": .closeBox, "ferme cette boite": .closeBox,
+            "fermer la boite": .closeBox, "cache la": .closeBox, "cache ca": .closeBox, "cache la boite": .closeBox,
         ],
         questionStarters: ["pourquoi", "quoi", "quest", "comment", "est", "quel", "quelle", "quand", "qui", "combien"],
         leadFillers: [["peux", "tu"], ["tu", "peux"], ["ok"], ["okay"], ["alors"], ["maintenant"]],

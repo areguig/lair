@@ -128,4 +128,14 @@ import Testing
         #expect(VoiceCommand.parse("Switch to opus", language: .french) == nil)
         #expect(VoiceCommand.parse("Set thinking to high", language: .french) == nil)
     }
+
+    @Test func closingTheBoxIsAShortOrder() {
+        for said in ["Okay, close it please.", "You can close the box now.", "Can you close that box?"] {
+            #expect(VoiceCommand.parse(said, language: .english) == .closeBox, "\(said)")
+        }
+        #expect(VoiceCommand.parse("Tu peux fermer la boîte ?", language: .french) == .closeBox)
+        for said in ["Close the issue about the box", "Close it when the tests pass", "Why did you close it?", "Can you think harder?"] {
+            #expect(VoiceCommand.parse(said, language: .english) == nil, "\(said)")
+        }
+    }
 }

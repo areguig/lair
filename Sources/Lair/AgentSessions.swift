@@ -24,9 +24,9 @@ struct SessionMaker {
     private static let ownTurnQuiet = Duration.seconds(2)
 
     /// `reopening` picks up a session that already exists, such as one you went on with at the keyboard.
-    /// `promptWithoutTools` is for an agent that turns out not to take `colleagues`.
+    /// `promptWithoutTools` is for an agent that turns out not to take `tools`.
     func session(for agent: AgentConfig, thinking: String?, prompt: String, promptWithoutTools: String? = nil,
-                 reopening: String? = nil, colleagues: AcpSession.MCPServer? = nil) throws -> any AgentSession {
+                 reopening: String? = nil, tools: AcpSession.MCPServer? = nil) throws -> any AgentSession {
         switch agent.kind {
         case .acp:
             guard let command = agent.launchCommand else { throw SetupError.missingCommand }
@@ -38,7 +38,7 @@ struct SessionMaker {
                                              errorLog: AgentLog.url(for: agent.id))
             let folder = agent.directoryURL ?? FileManager.default.homeDirectoryForCurrentUser
             var settings = AcpSession.Settings(directory: folder.path, preamble: prompt,
-                                               mcpServers: [colleagues].compactMap(\.self),
+                                               mcpServers: [tools].compactMap(\.self),
                                                ownTurnQuiet: Self.ownTurnQuiet, model: agent.model,
                                                thinking: thinking, options: agent.options ?? [:], reopening: reopening)
             settings.preambleWithoutServers = promptWithoutTools

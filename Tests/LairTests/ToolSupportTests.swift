@@ -38,7 +38,7 @@ import Testing
     }
 
     /// The room only holds it weakly.
-    private let link = ColleagueLink()
+    private let link = CallLink()
 
     private func session(http: Bool) -> AcpSession {
         AcpSession(channel: Agent(http: http), settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1)))
@@ -50,8 +50,8 @@ import Testing
             AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
         }))
         link.url = URL(string: "http://127.0.0.1:1/mcp")
-        room.colleagueLink = link
-        _ = link.access(for: "atlas")
+        room.callLink = link
+        _ = link.access(for: "atlas", to: [.askAgent])
         return room
     }
 
@@ -61,7 +61,7 @@ import Testing
         room.connect(room.calls[0], to: session)
         #expect(await session.canUseServers == http)
         // The room learns it at the same moment; give its task its turn.
-        for _ in 0..<200 where link.hasAccess("atlas") != http { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<200 where link.hasAccess("atlas", to: .askAgent) != http { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(room.canAsk(room.calls[1], from: room.calls[0]) == http)
         session.stop()
     }
@@ -105,7 +105,7 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func aNamedAgentCalledAnewAnswersForItself() async {
         let room = room()
         func connectIris(_ agent: Agent) async {
-            _ = link.access(for: "iris")
+            _ = link.access(for: "iris", to: [.askAgent])
             room.connect(room.calls[1], to: AcpSession(channel: agent, settings: .init(directory: "/tmp", preamble: nil, ownTurnQuiet: .seconds(1))))
             while !agent.isHolding { try? await Task.sleep(for: .milliseconds(1)) }
         }
@@ -137,7 +137,7 @@ import Testing
         #expect(await !earlier.canUseServers)
         #expect(await next.canUseServers)
         try? await Task.sleep(for: .milliseconds(50))
-        #expect(link.hasAccess("atlas"))
+        #expect(link.hasAccess("atlas", to: .askAgent))
         earlier.stop()
         next.stop()
     }

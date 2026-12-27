@@ -86,6 +86,14 @@ import Testing
         }
     }
 
+    @Test func onlyAnAgentWithTheBoxIsToldAboutIt() {
+        for language in [Language.english, .french] {
+            let with = VoicePrompt.forCall(name: "Nova", soul: nil, showsBox: true, language: language)
+            #expect(with.contains("open_box") && with.contains("close_box") && with.contains("<show>"))
+            #expect(!VoicePrompt.forCall(name: "Nova", soul: nil, language: language).contains("_box"))
+        }
+    }
+
     @Test func aQuestionFromAnotherAgentSaysWhereItWorks() {
         for language in [Language.english, .french] {
             #expect(VoicePrompt.asked("Fine?", by: "Nova", folder: "~/code/shop", language: language).contains("~/code/shop"))

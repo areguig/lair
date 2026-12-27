@@ -47,6 +47,16 @@ struct LairConfigTests {
         #expect(!config.listensForAnswers && !config.showsIsland)
     }
 
+    @Test func agentsShowThingsUnlessTurnedOffOrThereIsNoIsland() {
+        var config = LairConfig(agents: [])
+        #expect(config.agentsCanShowThings)
+        config.island = false
+        #expect(!config.agentsCanShowThings)
+        config.island = nil
+        config.agentsShowThings = false
+        #expect(!config.agentsCanShowThings)
+    }
+
     @Test(arguments: [
         (nil, "0.8.0", false), (nil, "0.8.0-rc.1", true), (nil, nil, false),
         (true, "0.8.0", true), (false, "0.8.0-rc.1", false),

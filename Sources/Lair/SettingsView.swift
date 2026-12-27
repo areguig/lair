@@ -741,6 +741,14 @@ private struct GeneralSettings: View {
                         config.island = on ? nil : false
                         store.save(config)
                     }))
+                Toggle("Let agents show things while you talk", isOn: Binding(
+                    get: { store.config.agentsCanShowThings },
+                    set: { on in
+                        var config = store.config
+                        config.agentsShowThings = on ? nil : false
+                        store.save(config)
+                    }))
+                    .disabled(!store.config.showsIsland)
                 Toggle("Silent mode: Lair writes instead of speaking", isOn: Binding(
                     get: { store.config.isSilent },
                     set: { on in

@@ -194,9 +194,9 @@ private final class ScriptedSession: AgentSession {
         let session = FakeSession()
         room.connect(atlas, to: session)
         atlas.turnID = UUID()
-        try await room.ask(atlas, to: ApprovalRequest(id: "tool", tool: ColleagueServer.approvalTitle, summary: "x"))
+        try await room.ask(atlas, to: ApprovalRequest(id: "tool", tool: "mcp__laircall__ask_agent", summary: "x"))
         #expect(session.answers == ["tool: allowOnce"] && atlas.pendingApproval == nil)
-        for (id, title) in [("a", "$ \(ColleagueServer.approvalTitle) --name Iris; rm -rf ."), ("b", "ask_agent"), ("c", "execute")] {
+        for (id, title) in [("a", "$ mcp__laircall__ask_agent --name Iris; rm -rf ."), ("b", "ask_agent"), ("c", "execute")] {
             try await room.ask(atlas, to: ApprovalRequest(id: id, tool: title, summary: title))
             #expect(atlas.pendingApproval?.id == id)
             atlas.pendingApproval = nil
@@ -206,10 +206,10 @@ private final class ScriptedSession: AgentSession {
 
     /// However you word it, you stay with the agent you're talking to when it can ask by itself.
     @Test func askingStaysWithTheOneYoureTalkingTo() {
-        let link = ColleagueLink()
+        let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
-        room.colleagueLink = link
-        _ = link.access(for: "atlas")
+        room.callLink = link
+        _ = link.access(for: "atlas", to: [.askAgent])
         for words in ["Ask Iris how she is", "Atlas, ask Iris how she is", "Tu peux demander à Iris comment elle va"] {
             #expect(!room.pass(words, from: atlas, speech: 0, start: Room.clock.now), "\(words)")
         }
@@ -221,10 +221,10 @@ private final class ScriptedSession: AgentSession {
     enum Reason: CaseIterable { case noTool, hermes, turnedOff, notAskable }
 
     @Test(.timeLimit(.minutes(1)), arguments: Reason.allCases) func anAgentThatCantAskHandsYouOver(_ reason: Reason) async {
-        let link = ColleagueLink()
+        let link = CallLink()
         link.url = URL(string: "http://127.0.0.1:1/mcp")
-        room.colleagueLink = link
-        if reason != .noTool { _ = link.access(for: "atlas") }
+        room.callLink = link
+        if reason != .noTool { _ = link.access(for: "atlas", to: [.askAgent]) }
         if reason == .hermes { atlas.agent.kind = .hermes }
         if reason == .turnedOff { room.agentsAskEachOther = false }
         if reason == .notAskable { iris.agent.askable = false }
