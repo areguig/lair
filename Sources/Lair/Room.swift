@@ -110,6 +110,10 @@ import os
     func apply(_ config: LairConfig) {
         let next = config.enabledAgents.map { agent in
             guard let call = calls.first(where: { $0.id == agent.id }) else { return Call(agent: agent) }
+            if call.agent.model != agent.model { call.model = nil }
+            if call.agent.thinking != agent.thinking, !call.inCall { call.thinking = nil }
+            // Another program or folder doesn't have the conversation.
+            if call.agent.launchCommand != agent.launchCommand || call.agent.directory != agent.directory { call.pausedID = nil }
             call.agent = agent
             return call
         }
@@ -218,8 +222,11 @@ import os
         guard let minutes = quietMinutes else { return }
         let cutoff = Date.now - TimeInterval(minutes * 60)
         for call in calls where call.isQuiet(since: cutoff) {
+            let conversation = call.conversationID
             hangUp(call)
-            call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet."))
+            call.pausedID = conversation
+            let next = conversation == nil ? "The next call starts a new conversation." : "Talk to go on where you left off."
+            call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet. \(next)"))
         }
     }
 
@@ -243,7 +250,7 @@ import os
         calls.removeAll { $0.stranger && !$0.inCall && $0 !== call }
     }
 
-    /// Starts a call, or picks up `reopening`, a session that already exists.
+    /// Starts a call, or picks up a session that already exists: `reopening`, or the one a quiet spell hung up on.
     func summon(_ call: Call, reopening: String? = nil) {
         guard readiness == .ready, !call.inCall else { return }
         guard !call.guest else { return }
@@ -253,17 +260,7 @@ import os
         call.lines.removeAll { $0.action == .openSettings }
         do {
             try microphone.open()
-            call.thinking = call.thinkingNextCall ?? call.agent.thinking
-            let tools = tools(for: call)
-            let access = callLink?.access(for: call.id, to: tools)
-            let session = try SessionMaker(environment: environment)
-                .session(for: call.agent, thinking: call.thinking, prompt: callPrompt(for: call, tools: access == nil ? [] : tools),
-                         promptWithoutTools: callPrompt(for: call, tools: []), reopening: reopening, tools: access)
-            Self.log.notice("""
-                \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
-                model \(call.agent.model ?? "default", privacy: .public)
-                """)
-            connect(call, to: session)
+            try start(call, reopening: reopening)
         } catch let error as SetupError {
             report(in: call, .init(role: .problem, text: error.message(for: call.agent.name), action: .openSettings))
         } catch {
@@ -272,12 +269,37 @@ import os
         }
     }
 
+    /// Opens the agent's session, new or picked up again.
+    func start(_ call: Call, reopening: String? = nil) throws {
+        let paused = reopening == nil ? call.pausedID : nil
+        let reopening = reopening ?? paused
+        call.prepareSession(reopening: reopening != nil)
+        let tools = tools(for: call)
+        let access = callLink?.access(for: call.id, to: tools)
+        let session = try SessionMaker(environment: environment)
+            .session(for: call.agent, model: call.model ?? call.agent.model, thinking: call.thinking,
+                     prompt: callPrompt(for: call, tools: access == nil ? [] : tools),
+                     promptWithoutTools: callPrompt(for: call, tools: []), reopening: reopening, tools: access)
+        Self.log.notice("""
+            \(call.id, privacy: .public): call started, \(call.agent.kind.rawValue, privacy: .public) \
+            model \(call.model ?? call.agent.model ?? "default", privacy: .public)\(reopening == nil ? "" : ", going on with a conversation", privacy: .public)
+            """)
+        let earlier = paused == nil ? [] : call.lines
+        connect(call, to: session)
+        if paused != nil { call.lines = earlier + [.init(role: .info, text: "Going on where you left off")] }
+    }
+
     /// Puts `session` on the line and follows what it reports.
     func connect(_ call: Call, to session: any AgentSession) {
         call.thinkingNextCall = nil
         call.session = session
         call.details = nil
         call.models = []
+        (call.conversationID, call.pausedID) = (nil, nil)
+        Task {
+            let id = await session.resumableID
+            if call.session as AnyObject? === session as AnyObject { call.conversationID = id }
+        }
         Task {
             for await models in session.models where !models.isEmpty {
                 call.models = models
@@ -343,6 +365,7 @@ import os
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
+        (call.conversationID, call.pausedID) = (nil, nil)
         call.box = nil
         call.keyboardNext = false
         call.ownTurnsWaiting = []

@@ -62,6 +62,12 @@ import os
     @ObservationIgnored var focusBackTo: String?
     /// Model and thinking level, once the agent says.
     var details: String?
+    /// The model you switched to during the conversation; nil for the one in Settings.
+    @ObservationIgnored var model: String?
+    /// The agent's id for the conversation, once it's open, if the agent can go on with it later.
+    @ObservationIgnored var conversationID: String?
+    /// The conversation a quiet spell hung up on: the next call goes on with it. Hanging up yourself ends it.
+    @ObservationIgnored var pausedID: String?
     /// Models the agent offers on this call, once it lists them.
     var models: [String] = []
     /// The thinking level this call runs at, as last set.
@@ -120,6 +126,12 @@ import os
 
     var id: String { agent.id }
     var inCall: Bool { state != .offline }
+
+    /// Readies the next session: going on with a conversation keeps the model and thinking level it had.
+    func prepareSession(reopening: Bool) {
+        if !reopening { (model, thinking) = (nil, nil) }
+        thinking = thinkingNextCall ?? thinking ?? agent.thinking
+    }
 
     /// Your own agent with nothing going on since `cutoff`, and nothing it said that you haven't heard.
     func isQuiet(since cutoff: Date) -> Bool {
