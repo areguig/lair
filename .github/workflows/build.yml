@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+# A new push to a pull request cancels its older run; other runs all finish.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     # Xcode 27: older SwiftPM can't find resource bundles inside an app (see scripts/build-app.sh).
@@ -52,7 +57,9 @@ jobs:
           echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           echo "LAIR_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
           echo "LAIR_NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+      # Not on pull requests: it takes about half the run.
       - name: Make the disk image
+        if: github.event_name != 'pull_request'
         env:
           LAIR_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           LAIR_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
@@ -60,6 +67,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then export LAIR_VERSION="${GITHUB_REF_NAME#v}"; fi
           LAIR_SIGN_IDENTITY="${LAIR_SIGN_IDENTITY:--}" scripts/make-dmg.sh "$RUNNER_TEMP/Lair.dmg"
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: Lair
           path: ${{ runner.temp }}/Lair.dmg
