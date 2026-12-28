@@ -24,7 +24,10 @@ public enum Speakable {
         text.replace(/(\d)\.(?=\d)/) { "\($0.1) point " }
         text.replace(/(\d),(?=\d)/) { "\($0.1) virgule " }
         // Without a comma, the voices say 51 51 as 51 51 51.
-        text.replace(/(\d)[ \u{A0}\u{202F}–-](?=\d)/) { "\($0.1), " }
+        text.replace(/(\d)[ \u{A0}\u{202F}](?=\d)/) { "\($0.1), " }
+        // 10–15 is a range. A hyphen can mean anything: it stays, apart from the words, which have hyphens of their own.
+        text.replace(/(\d)–(?=\d)/) { "\($0.1) à " }
+        text.replace(/(\d)-(?=\d)/) { "\($0.1) - " }
         // 5G → 5 G, TS5151 → TS 5151
         text.replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/) { "\($0.0) " }
         text.replace(/[0-9]+/) { frenchWords($0.output) }
