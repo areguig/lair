@@ -112,8 +112,6 @@ import os
             guard let call = calls.first(where: { $0.id == agent.id }) else { return Call(agent: agent) }
             if call.agent.model != agent.model { call.model = nil }
             if call.agent.thinking != agent.thinking, !call.inCall { call.thinking = nil }
-            // Another program or folder doesn't have the conversation.
-            if call.agent.launchCommand != agent.launchCommand || call.agent.directory != agent.directory { call.pausedID = nil }
             call.agent = agent
             return call
         }
@@ -222,9 +220,9 @@ import os
         guard let minutes = quietMinutes else { return }
         let cutoff = Date.now - TimeInterval(minutes * 60)
         for call in calls where call.isQuiet(since: cutoff) {
-            let conversation = call.conversationID
+            let conversation = call.conversation.flatMap { $0.belongs(to: call.agent) ? $0 : nil }
             hangUp(call)
-            call.pausedID = conversation
+            call.paused = conversation
             let next = conversation == nil ? "The next call starts a new conversation." : "Talk to go on where you left off."
             call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet. \(next)"))
         }
@@ -271,7 +269,7 @@ import os
 
     /// Opens the agent's session, new or picked up again.
     func start(_ call: Call, reopening: String? = nil) throws {
-        let paused = reopening == nil ? call.pausedID : nil
+        let paused = reopening == nil ? call.paused.flatMap { $0.belongs(to: call.agent) ? $0.id : nil } : nil
         let reopening = reopening ?? paused
         call.prepareSession(reopening: reopening != nil)
         let tools = tools(for: call)
@@ -295,10 +293,12 @@ import os
         call.session = session
         call.details = nil
         call.models = []
-        (call.conversationID, call.pausedID) = (nil, nil)
+        (call.conversation, call.paused) = (nil, nil)
+        // Settings can change before the agent gives the id.
+        let agent = call.agent
         Task {
-            let id = await session.resumableID
-            if call.session as AnyObject? === session as AnyObject { call.conversationID = id }
+            guard let id = await session.resumableID, call.session as AnyObject? === session as AnyObject else { return }
+            call.conversation = .init(id: id, with: agent)
         }
         Task {
             for await models in session.models where !models.isEmpty {
@@ -365,7 +365,7 @@ import os
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
-        (call.conversationID, call.pausedID) = (nil, nil)
+        (call.conversation, call.paused) = (nil, nil)
         call.box = nil
         call.keyboardNext = false
         call.ownTurnsWaiting = []

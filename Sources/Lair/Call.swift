@@ -64,10 +64,21 @@ import os
     var details: String?
     /// The model you switched to during the conversation; nil for the one in Settings.
     @ObservationIgnored var model: String?
-    /// The agent's id for the conversation, once it's open, if the agent can go on with it later.
-    @ObservationIgnored var conversationID: String?
+    /// A conversation the agent can go on with later. Another program or folder doesn't have it.
+    struct Conversation: Equatable {
+        let id: String, command: [String]?, directory: String?
+
+        init(id: String, with agent: AgentConfig) {
+            (self.id, command, directory) = (id, agent.launchCommand, agent.directory)
+        }
+
+        func belongs(to agent: AgentConfig) -> Bool { self == Conversation(id: id, with: agent) }
+    }
+
+    /// This call's conversation, once it's open.
+    @ObservationIgnored var conversation: Conversation?
     /// The conversation a quiet spell hung up on: the next call goes on with it. Hanging up yourself ends it.
-    @ObservationIgnored var pausedID: String?
+    @ObservationIgnored var paused: Conversation?
     /// Models the agent offers on this call, once it lists them.
     var models: [String] = []
     /// The thinking level this call runs at, as last set.
