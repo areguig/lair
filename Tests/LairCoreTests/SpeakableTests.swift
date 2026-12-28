@@ -43,4 +43,16 @@ struct SpeakableTests {
         #expect(Speakable.gap(after: "Hello ", before: "World") == "")
         #expect(Speakable.gap(after: "", before: "Hi") == "")
     }
+
+    @Test(arguments: [
+        ("89 euros 99 au lieu de 1 250 euros.", "quatre-vingt-neuf euros quatre-vingt-dix-neuf au lieu de mille deux cent cinquante euros."),
+        ("1\u{202F}000\u{202F}000 de mots, 15000 lignes", "un million de mots, quinze mille lignes"),
+        ("La TS 51 51 ou TS5151", "La TS cinquante-et-un, cinquante-et-un ou TS cinq mille cent cinquante-et-un"),
+        ("La version 0.8.0, en 5G", "La version zéro point huit point zéro, en cinq G"),
+        ("3,05 et 3,5", "trois virgule zéro cinq et trois virgule cinq"),
+        ("Le 06 12 34", "Le zéro six, douze, trente-quatre"),
+        ("Rien à changer.", "Rien à changer."),
+    ]) func writesNumbersOutInFrench(_ written: String, _ said: String) {
+        #expect(Speakable.numbersInFrench(written) == said)
+    }
 }

@@ -52,7 +52,7 @@ import Testing
         #expect(prompt.contains("- \(VoicePrompt.rule(.normal, .french))\n"))
         #expect(prompt.contains("<show>…</show>"))
         #expect(prompt.contains("Pas de markdown"))
-        #expect(prompt.contains("Arrondis les nombres"))
+        #expect(prompt.contains("Écris les nombres en chiffres"))
         #expect(prompt.contains("mal comprise"))
         #expect(prompt.hasSuffix("(build, commit, pull request…)."))
         #expect(prompt.contains("Réponds toujours en français, quelle que soit la langue de l'utilisateur"))
