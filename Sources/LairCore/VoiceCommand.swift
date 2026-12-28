@@ -37,6 +37,15 @@ public enum VoiceCommand: Equatable, Sendable {
     /// How a sentence is looked up: lowercase words, without accents, apostrophes or punctuation.
     static func key(_ sentence: String) -> String { normalize(sentence).joined(separator: " ") }
 
+    /// The agent's own name for a spoken model, "sonnet-5-6" → "Sonnet 5.6", else what was said.
+    public static func modelName(for said: String, among names: [String]) -> String {
+        if names.contains(said) { return said }
+        let wanted = " \(key(said)) "
+        let keys = names.map { " \(key($0)) " }
+        let index = keys.firstIndex(of: wanted) ?? keys.firstIndex { $0.contains(wanted) }
+        return index.map { names[$0] } ?? said
+    }
+
     private struct Vocabulary {
         let phrases: [String: VoiceCommand]
         let questionStarters: Set<String>

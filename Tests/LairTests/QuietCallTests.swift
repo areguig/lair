@@ -71,7 +71,8 @@ import Testing
         change(call, in: room) { $0.command = agent.command }
         room.connect(call, to: FakeSession(resumableID: "s1"))
         while call.conversation == nil { try await Task.sleep(for: .milliseconds(1)) }
-        await room.run(.model("Opus"), in: call)
+        call.models = ["Haiku", "Opus"]
+        await room.run(.model("opus"), in: call)
         call.lines.append(.init(role: .you, text: "Hi"))
         return (room, call)
     }
@@ -84,6 +85,7 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func talkingAgainGoesOnWithTheConversationAndItsModel() async throws {
         let agent = WritingAgent(), (room, call) = try await roomInACall(with: agent)
         defer { room.hangUp(call); try? FileManager.default.removeItem(at: agent.log) }
+        #expect(call.model == "Opus")
         beQuiet(call, in: room)
         #expect(call.lines.last?.text.contains("where you left off") == true)
         try room.start(call)

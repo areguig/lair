@@ -11,6 +11,10 @@ final class FakeSession: WorksInBackground {
     /// Every approval answered, in order: "id: decision".
     var answers: [String] { decisions.withLock { $0 } }
 
+    private let pickedModels = Mutex<[String]>([])
+    /// Every model asked for, in order.
+    var models: [String] { pickedModels.withLock { $0 } }
+
     let isWorkingInBackground: Bool
 
     let resumableID: String?
@@ -23,7 +27,7 @@ final class FakeSession: WorksInBackground {
     func answer(_ request: ApprovalRequest, decision: ApprovalDecision) throws {
         decisions.withLock { $0.append("\(request.id): \(decision)") }
     }
-    func setModel(_ model: String) throws {}
+    func setModel(_ model: String) throws { pickedModels.withLock { $0.append(model) } }
     func interrupt() {}
     func stop() { isStopped.withLock { $0 = true } }
 }
