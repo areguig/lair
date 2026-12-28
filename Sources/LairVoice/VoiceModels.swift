@@ -102,7 +102,7 @@ public actor VoiceModels {
     /// Text to 24 kHz mono samples. A voice the language doesn't have (an older config's) is said in its default.
     public func speech(for text: String, voice: String, language: LairCore.Language) async throws -> [Float] {
         let url = try await pockets[language]!.ensureRunning()
-        return try await client.speech(for: text, voice: Voices.resolve(voice, language: language), at: url)
+        return try await client.speech(for: Speakable.numbers(text, in: language), voice: Voices.resolve(voice, language: language), at: url)
     }
 
     /// Stops the voice engines; called as the app quits.
