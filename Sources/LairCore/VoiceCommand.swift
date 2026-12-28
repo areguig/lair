@@ -39,6 +39,7 @@ public enum VoiceCommand: Equatable, Sendable {
 
     /// The agent's own name for a spoken model, "sonnet-5-6" → "Sonnet 5.6", else what was said.
     public static func modelName(for said: String, among names: [String]) -> String {
+        if names.contains(said) { return said }
         let wanted = " \(key(said)) "
         let keys = names.map { " \(key($0)) " }
         let index = keys.firstIndex(of: wanted) ?? keys.firstIndex { $0.contains(wanted) }
