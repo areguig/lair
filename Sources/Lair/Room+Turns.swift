@@ -342,7 +342,8 @@ extension Room {
         let confirmation: String
         do {
             switch command {
-            case .model(let model):
+            case .model(let said):
+                let model = VoiceCommand.modelName(for: said, among: call.models)
                 try session.setModel(model)
                 call.model = model
                 confirmation = phrase(.switchedModel(model), in: call)

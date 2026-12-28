@@ -138,4 +138,11 @@ import Testing
             #expect(VoiceCommand.parse(said, language: .english) == nil, "\(said)")
         }
     }
+
+    @Test(arguments: [
+        ("sonnet-5-6", "Sonnet 5.6"), ("opus", "Opus 5.6"), ("Haiku 5.5", "Haiku 5.5"),
+        ("sonnet-5", "Sonnet 5"), ("gemini", "gemini"),
+    ]) func aSpokenModelIsFoundByItsName(_ said: String, _ name: String) {
+        #expect(VoiceCommand.modelName(for: said, among: ["Opus 5.6", "Sonnet 5.6", "Sonnet 5", "Haiku 5.5"]) == name)
+    }
 }
