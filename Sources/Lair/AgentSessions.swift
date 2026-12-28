@@ -25,7 +25,7 @@ struct SessionMaker {
 
     /// `reopening` picks up a session that already exists, such as one you went on with at the keyboard.
     /// `promptWithoutTools` is for an agent that turns out not to take `tools`.
-    func session(for agent: AgentConfig, thinking: String?, prompt: String, promptWithoutTools: String? = nil,
+    func session(for agent: AgentConfig, model: String?, thinking: String?, prompt: String, promptWithoutTools: String? = nil,
                  reopening: String? = nil, tools: AcpSession.MCPServer? = nil) throws -> any AgentSession {
         switch agent.kind {
         case .acp:
@@ -39,14 +39,14 @@ struct SessionMaker {
             let folder = agent.directoryURL ?? FileManager.default.homeDirectoryForCurrentUser
             var settings = AcpSession.Settings(directory: folder.path, preamble: prompt,
                                                mcpServers: [tools].compactMap(\.self),
-                                               ownTurnQuiet: Self.ownTurnQuiet, model: agent.model,
+                                               ownTurnQuiet: Self.ownTurnQuiet, model: model,
                                                thinking: thinking, options: agent.options ?? [:], reopening: reopening)
             settings.preambleWithoutServers = promptWithoutTools
             return AcpSession(channel: channel, settings: settings)
         case .hermes:
             guard let url = agent.url.flatMap(URL.init(string:)), url.host() != nil else { throw SetupError.missingAddress }
             guard let credentials = agent.hermesCredentials() else { throw SetupError.missingKey }
-            return HermesSession(baseURL: url, credentials: credentials, model: agent.model)
+            return HermesSession(baseURL: url, credentials: credentials, model: model)
         case .guest:
             throw SetupError.guest
         }

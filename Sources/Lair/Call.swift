@@ -62,6 +62,23 @@ import os
     @ObservationIgnored var focusBackTo: String?
     /// Model and thinking level, once the agent says.
     var details: String?
+    /// The model you switched to during the conversation; nil for the one in Settings.
+    @ObservationIgnored var model: String?
+    /// A conversation the agent can go on with later. Another program or folder doesn't have it.
+    struct Conversation: Equatable {
+        let id: String, command: [String]?, directory: String?
+
+        init(id: String, with agent: AgentConfig) {
+            (self.id, command, directory) = (id, agent.launchCommand, agent.directory)
+        }
+
+        func belongs(to agent: AgentConfig) -> Bool { self == Conversation(id: id, with: agent) }
+    }
+
+    /// This call's conversation, once it's open.
+    @ObservationIgnored var conversation: Conversation?
+    /// The conversation a quiet spell hung up on: the next call goes on with it. Hanging up yourself ends it.
+    @ObservationIgnored var paused: Conversation?
     /// Models the agent offers on this call, once it lists them.
     var models: [String] = []
     /// The thinking level this call runs at, as last set.
@@ -120,6 +137,12 @@ import os
 
     var id: String { agent.id }
     var inCall: Bool { state != .offline }
+
+    /// Readies the next session: going on with a conversation keeps the model and thinking level it had.
+    func prepareSession(reopening: Bool) {
+        if !reopening { (model, thinking) = (nil, nil) }
+        thinking = thinkingNextCall ?? thinking ?? agent.thinking
+    }
 
     /// Your own agent with nothing going on since `cutoff`, and nothing it said that you haven't heard.
     func isQuiet(since cutoff: Date) -> Bool {

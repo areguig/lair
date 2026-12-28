@@ -8,8 +8,9 @@ public enum FollowUp {
 
         /// How long Lair waits for you to start.
         public static let patience: Duration = .seconds(5)
-        /// The longest answer before it's sent anyway.
-        public static let longest: Duration = .seconds(30)
+        /// The longest answer before it's sent anyway, so noise can't keep the microphone open. What you say after it is
+        /// lost, so it's well past how long anyone talks without a pause.
+        public static let longest: Duration = .seconds(120)
         /// Shorter bursts (a cough, a click) don't count as an answer.
         public static let shortest: Duration = .milliseconds(300)
 

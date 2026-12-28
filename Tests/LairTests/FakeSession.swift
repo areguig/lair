@@ -13,12 +13,17 @@ final class FakeSession: WorksInBackground {
 
     let isWorkingInBackground: Bool
 
-    init(workingInBackground: Bool = false) { isWorkingInBackground = workingInBackground }
+    let resumableID: String?
+
+    init(workingInBackground: Bool = false, resumableID: String? = nil) {
+        (isWorkingInBackground, self.resumableID) = (workingInBackground, resumableID)
+    }
 
     func ask(_ text: String) throws -> AgentTurn { AgentTurn { $0.finish() } }
     func answer(_ request: ApprovalRequest, decision: ApprovalDecision) throws {
         decisions.withLock { $0.append("\(request.id): \(decision)") }
     }
+    func setModel(_ model: String) throws {}
     func interrupt() {}
     func stop() { isStopped.withLock { $0 = true } }
 }

@@ -344,6 +344,7 @@ extension Room {
             switch command {
             case .model(let model):
                 try session.setModel(model)
+                call.model = model
                 confirmation = phrase(.switchedModel(model), in: call)
             case .thinking(let level):
                 confirmation = try setThinking(level, in: call, session: session)

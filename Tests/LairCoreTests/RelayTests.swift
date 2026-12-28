@@ -95,7 +95,8 @@ struct FollowUpTests {
         var turn = FollowUp.Turn()
         #expect(turn.update(speaking: true, elapsed: .milliseconds(4_800)) == .listen)
         #expect(turn.update(speaking: true, elapsed: .seconds(6)) == .listen)
-        #expect(turn.update(speaking: true, elapsed: .seconds(30)) == .send)
+        #expect(turn.update(speaking: true, elapsed: .seconds(100)) == .listen)
+        #expect(turn.update(speaking: true, elapsed: .seconds(120)) == .send)
     }
 }
 
