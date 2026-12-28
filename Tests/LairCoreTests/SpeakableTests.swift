@@ -51,8 +51,16 @@ struct SpeakableTests {
         ("La version 0.8.0, en 5G", "La version zéro point huit point zéro, en cinq G"),
         ("3,05 et 3,5", "trois virgule zéro cinq et trois virgule cinq"),
         ("Le 06 12 34", "Le zéro six, douze, trente-quatre"),
+        ("Le 06\u{202F}12\u{A0}34", "Le zéro six, douze, trente-quatre"),
+        ("2026-12-28, de 1914–1918", "deux mille vingt-six, douze, vingt-huit, de mille neuf cent quatorze, mille neuf cent dix-huit"),
+        ("12345678901234567890", "un deux trois quatre cinq six sept huit neuf zéro un deux trois quatre cinq six sept huit neuf zéro"),
+        ("999 999 999 999 999", "neuf cent quatre-vingt-dix-neuf billions neuf cent quatre-vingt-dix-neuf milliards neuf cent quatre-vingt-dix-neuf millions neuf cent quatre-vingt-dix-neuf mille neuf cent quatre-vingt-dix-neuf"),
         ("Rien à changer.", "Rien à changer."),
     ]) func writesNumbersOutInFrench(_ written: String, _ said: String) {
-        #expect(Speakable.numbersInFrench(written) == said)
+        #expect(Speakable.numbers(written, in: .french) == said)
+    }
+
+    @Test func leavesNumbersToTheEnglishVoice() {
+        #expect(Speakable.numbers("TS5151 costs 89.99", in: .english) == "TS5151 costs 89.99")
     }
 }
