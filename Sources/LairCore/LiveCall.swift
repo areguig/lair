@@ -37,8 +37,8 @@ public struct LiveCall: Equatable, Sendable {
         }
     }
 
-    /// Whatever you press it for, you're heard afterwards. The caller does what it returns, before the next `update`: after
-    /// `start`, an agent still offline there means the call couldn't start, and ends it.
+    /// Whatever you press it for, you're heard afterwards. The caller does what it returns; for `start`, the microphone
+    /// stays off until the caller says the call has `started`.
     public mutating func pressTalk(agent: CallState, at now: ContinuousClock.Instant = .now) -> Press {
         let press: Press = switch status(agent: agent) {
         case .noCall: .start
@@ -47,8 +47,13 @@ public struct LiveCall: Equatable, Sendable {
         case .agentBusy: .cutIn
         case .listening: .showListening
         }
-        (phase, quietSince) = (.open, now)
+        (phase, quietSince) = (press == .start ? .noCall : .open, now)
         return press
+    }
+
+    /// The call `pressTalk` asked for is up. Not to be called when it couldn't start.
+    public mutating func started(at now: ContinuousClock.Instant = .now) {
+        (phase, quietSince) = (.open, now)
     }
 
     /// Does nothing while the microphone is off: there's nothing to mute.

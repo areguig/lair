@@ -8,6 +8,7 @@ struct LiveCallTests {
     private func open() -> LiveCall {
         var call = LiveCall()
         _ = call.pressTalk(agent: .offline, at: start)
+        call.started(at: start)
         return call
     }
 
@@ -56,7 +57,20 @@ struct LiveCallTests {
     @Test func shortcutStartsACall() {
         var call = LiveCall()
         #expect(call.pressTalk(agent: .offline) == .start)
+        #expect(call.microphone == .off)
+        call.started()
+        #expect(call.status(agent: .ready) == .listening)
         #expect(call.microphone == .on)
+    }
+
+    /// Otherwise the microphone would be on with nobody on the line.
+    @Test func aCallThatCouldntStartKeepsTheMicrophoneOff() {
+        var call = LiveCall()
+        #expect(call.pressTalk(agent: .offline) == .start)
+        call.update(agent: .offline, hearing: false)
+        #expect(call.status(agent: .offline) == .noCall)
+        #expect(call.microphone == .off)
+        #expect(call.pressTalk(agent: .offline) == .start)
     }
 
     @Test func shortcutResumesAndListensAtOnce() {
@@ -108,6 +122,7 @@ struct LiveCallTests {
         var call = muted()
         call.hangUp()
         #expect(call.pressTalk(agent: .offline) == .start)
+        call.started()
         #expect(call.microphone == .on)
     }
 
@@ -183,23 +198,10 @@ struct LiveCallTests {
     @Test func shortcutStartsAgainAfterTheAgentWentOffline() {
         for var call in [open(), muted(), paused()] {
             #expect(call.pressTalk(agent: .offline) == .start)
+            #expect(call.microphone == .off)
+            call.started()
             #expect(call.microphone == .on)
         }
-    }
-
-    @Test func aStartedCallGoesOnOnceTheAgentIsReady() {
-        var call = open()
-        call.update(agent: .ready, hearing: false, at: start)
-        #expect(call.status(agent: .ready) == .listening)
-        #expect(call.microphone == .on)
-    }
-
-    /// Otherwise the microphone would stay on with nobody on the line.
-    @Test func aCallThatCouldntStartEnds() {
-        var call = open()
-        call.update(agent: .offline, hearing: false, at: start)
-        #expect(call.microphone == .off)
-        #expect(call.pressTalk(agent: .offline) == .start)
     }
 
     @Test func hangingUpEndsItFromAnyState() {
