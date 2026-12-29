@@ -26,8 +26,10 @@ public struct LiveCall: Equatable, Sendable {
         }
     }
 
+    /// An agent that's offline has no call, even before `update` has seen it.
     public func status(agent: CallState) -> Status {
-        switch phase {
+        guard agent != .offline else { return .noCall }
+        return switch phase {
         case .noCall: .noCall
         case .open: agent == .thinking || agent == .speaking ? .agentBusy : .listening
         case .muted: .muted
@@ -58,9 +60,11 @@ public struct LiveCall: Equatable, Sendable {
         quietSince = now
     }
 
-    /// To call regularly during the call. `hearing` is whether you're talking. It pauses once nobody has talked for
-    /// `patience`, but never while the agent works or waits for your answer.
+    /// To call regularly during the call. `hearing` is whether you're talking; it changes nothing while the agent is busy.
+    /// It pauses once nobody has talked for `patience`, but never while the agent works or waits for your answer. An
+    /// agent that went offline ends the call.
     public mutating func update(agent: CallState, hearing: Bool, at now: ContinuousClock.Instant = .now) {
+        guard agent != .offline else { return hangUp() }
         guard phase == .open || phase == .muted else { return }
         let agentIsFree = agent == .ready || agent == .listening
         if hearing || !agentIsFree {

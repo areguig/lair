@@ -152,7 +152,40 @@ struct LiveCallTests {
         #expect(call.microphone == .on)
     }
 
+    /// Muting is a sign you're there.
+    @Test func mutingStartsTheQuietAgain() {
+        var call = open()
+        call.toggleMute(at: later)
+        call.update(agent: .ready, hearing: false, at: later + .seconds(1))
+        #expect(call.microphone == .muted)
+    }
+
+    /// The press means you want to talk, so the mute from before the pause is gone.
+    @Test func aCallPausedWhileMutedResumesUnmuted() {
+        var call = muted()
+        call.update(agent: .ready, hearing: false, at: later)
+        #expect(call.pressTalk(agent: .ready, at: later) == .resume)
+        #expect(call.microphone == .on)
+    }
+
     // MARK: Hang up
+
+    @Test func anAgentGoneOfflineEndsItFromAnyState() {
+        for var call in [open(), muted(), paused()] {
+            #expect(call.status(agent: .offline) == .noCall)
+            call.update(agent: .offline, hearing: true, at: later)
+            #expect(call.microphone == .off)
+            #expect(call.status(agent: .ready) == .noCall)
+        }
+    }
+
+    /// Even when the press comes before the next update.
+    @Test func shortcutStartsAgainAfterTheAgentWentOffline() {
+        for var call in [open(), muted(), paused()] {
+            #expect(call.pressTalk(agent: .offline) == .start)
+            #expect(call.microphone == .on)
+        }
+    }
 
     @Test func hangingUpEndsItFromAnyState() {
         for var call in [open(), muted(), paused()] {
