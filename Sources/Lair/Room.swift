@@ -59,7 +59,7 @@ import os
     @ObservationIgnored var transcriber: (([Float]) async throws -> String)?
     /// Listens for your reply in place of the microphone, so tests can tell when it would open.
     @ObservationIgnored var listener: ((Call) -> Void)?
-    @ObservationIgnored let microphone = Microphone()
+    @ObservationIgnored let microphone: any VoiceInput
     @ObservationIgnored private(set) var speaker: Speaker?
     /// Drives the orb instead of the live microphone and speaker, for the demo video.
     @ObservationIgnored var meterOverride: LevelMeter?
@@ -85,7 +85,8 @@ import os
     /// Shortest press that counts as speech, in 16 kHz samples.
     let minimumSpeech = 16_000 / 3
 
-    init(config: LairConfig) {
+    init(config: LairConfig, microphone: any VoiceInput = Microphone()) {
+        self.microphone = microphone
         calls = config.enabledAgents.map(Call.init)
         focusedID = config.enabledAgents.first?.id ?? ""
         listensForAnswers = config.listensForAnswers
@@ -432,6 +433,8 @@ import os
     /// Opened whenever Lair starts listening, not when a call or question starts: an answer elsewhere can close it
     /// in between. Opening an open microphone does nothing.
     func openMicrophone(for call: Call) -> Bool {
+        // You're about to talk to it, so it's your call now; an OK is still part of what the other agent asked.
+        if call.pendingApproval == nil { call.openedFor = nil }
         do {
             try microphone.open()
             return true

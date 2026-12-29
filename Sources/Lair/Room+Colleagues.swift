@@ -37,7 +37,7 @@ extension Room {
 
         let asked = Call.AskedBy(callID: source.id, turnID: turnID)
         target.askedBy = asked
-        // Opened for another agent before: it now ends with the one that asked last.
+        // Only matters for a call another agent opened before: it now ends with the one that asked last.
         if target.openedFor != nil { target.openedFor = source.id }
         target.state = .thinking
         Self.log.notice("\(source.id, privacy: .public): asked \(target.id, privacy: .public)")

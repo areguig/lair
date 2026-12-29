@@ -3,6 +3,7 @@ import Foundation
 @testable import Lair
 import LairCore
 import LairMCP
+import LairVoice
 import Synchronization
 import Testing
 
@@ -32,8 +33,20 @@ private final class ScriptedSession: AgentSession {
     func stop() { finish() }
 }
 
+@MainActor private final class FakeMicrophone: VoiceInput {
+    let meter = LevelMeter()
+    private(set) var isOpen = false
+    private(set) var isCapturing = false
+    func open() { isOpen = true }
+    func close() { (isOpen, isCapturing) = (false, false) }
+    func startCapture() { isCapturing = true }
+    func stopCapture() -> [Float] { isCapturing = false; return [] }
+    func captured() -> [Float] { [] }
+}
+
 @MainActor struct ColleagueTests {
     private let room: Room
+    private let microphone = FakeMicrophone()
     private var atlas: Call { room.calls[0] }
     private var iris: Call { room.calls[1] }
     private let asker = ScriptedSession { _, _ in }
@@ -43,7 +56,7 @@ private final class ScriptedSession: AgentSession {
             AgentConfig(id: $0.lowercased(), name: $0, kind: .acp, voice: "anna", color: "#000000")
         })
         config.listenForAnswers = false
-        room = Room(config: config)
+        room = Room(config: config, microphone: microphone)
         room.connect(atlas, to: asker)
         atlas.turnID = UUID()
         atlas.state = .thinking
@@ -131,11 +144,50 @@ private final class ScriptedSession: AgentSession {
 
     @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerNeverHoldsTheMicrophone() async {
         await askIrisOnANewCall()
-        #expect(iris.inCall && !room.microphone.isOpen)
+        #expect(iris.inCall && !microphone.isOpen)
         #expect(room.needsMicrophone)
         atlas.state = .offline
         #expect(!room.needsMicrophone)
         room.hangUp(iris)
+    }
+
+    /// The other side of the test above: a call you start does open it, and a question leaves it open.
+    @Test(.timeLimit(.minutes(1))) func aCallYouStartOpensTheMicrophoneUntilYouHangUp() async {
+        room.hangUp(atlas)
+        room.readiness = .ready
+        room.environment = [:]
+        atlas.agent.command = ["/bin/sleep", "60"]
+        room.summon(atlas)
+        #expect(atlas.inCall && microphone.isOpen)
+        atlas.turnID = UUID()
+        await askIrisOnANewCall()
+        #expect(iris.inCall && microphone.isOpen)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isOpen)
+    }
+
+    /// Cutting in, or talking to it once it has answered: what you're saying isn't lost with the other call.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func hangingUpTheAskerWhileYouTalkToTheOtherKeepsIt(_ stillAnswering: Bool) async {
+        await askIrisOnANewCall()
+        if !stillAnswering { room.interrupt(iris) }
+        room.focus(iris)
+        room.pressTalk()
+        #expect(iris.state == .listening)
+        room.hangUp(atlas)
+        #expect(iris.state == .listening && microphone.isOpen && microphone.isCapturing)
+        room.hangUp(iris)
+    }
+
+    /// Giving an OK by voice isn't taking the call over.
+    @Test(.timeLimit(.minutes(1))) func anOKByVoiceLeavesTheCallToTheOneThatAsked() async {
+        await askIrisOnANewCall()
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        room.focus(iris)
+        room.pressTalk()
+        #expect(iris.state == .listening)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isOpen)
     }
 
     @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerEndsWithTheOneThatAsked() async {
