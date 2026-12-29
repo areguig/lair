@@ -49,4 +49,14 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func aSilentTurnAfterATypedMessageDoesntOpenTheMicrophone() async {
         #expect(await listens(waiting: [Agent.turn(saying: nil)], typed: true) == 0)
     }
+
+    @Test(.timeLimit(.minutes(1))) func aSilentTurnOnAQuietCallDoesntOpenTheMicrophone() async {
+        var count = 0
+        room.listener = { _ in count += 1 }
+        room.connect(call, to: Agent())
+        room.hear(Agent.turn(saying: nil), from: call)
+        #expect(call.state == .thinking)
+        await call.turn?.value
+        #expect(call.state == .ready && count == 0)
+    }
 }
