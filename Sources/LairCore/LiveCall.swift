@@ -37,7 +37,8 @@ public struct LiveCall: Equatable, Sendable {
         }
     }
 
-    /// Whatever you press it for, you're heard afterwards. The caller does what it returns.
+    /// Whatever you press it for, you're heard afterwards. The caller does what it returns, before the next `update`: after
+    /// `start`, an agent still offline there means the call couldn't start, and ends it.
     public mutating func pressTalk(agent: CallState, at now: ContinuousClock.Instant = .now) -> Press {
         let press: Press = switch status(agent: agent) {
         case .noCall: .start

@@ -187,6 +187,21 @@ struct LiveCallTests {
         }
     }
 
+    @Test func aStartedCallGoesOnOnceTheAgentIsReady() {
+        var call = open()
+        call.update(agent: .ready, hearing: false, at: start)
+        #expect(call.status(agent: .ready) == .listening)
+        #expect(call.microphone == .on)
+    }
+
+    /// Otherwise the microphone would stay on with nobody on the line.
+    @Test func aCallThatCouldntStartEnds() {
+        var call = open()
+        call.update(agent: .offline, hearing: false, at: start)
+        #expect(call.microphone == .off)
+        #expect(call.pressTalk(agent: .offline) == .start)
+    }
+
     @Test func hangingUpEndsItFromAnyState() {
         for var call in [open(), muted(), paused()] {
             call.hangUp()
