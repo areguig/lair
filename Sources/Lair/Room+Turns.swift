@@ -128,6 +128,7 @@ extension Room {
     func converse(in call: Call, prompt: String, speech: Int, start: ContinuousClock.Instant,
                           shown: Call.Line? = nil, typed: Bool = false) async {
         guard let session = call.session else { return }
+        if call.askedBy == nil { call.openedFor = nil }
         call.lines.append(shown ?? .init(role: .you, text: prompt))
         let sent = (call.context + [prompt]).joined(separator: "\n\n")
         call.context = []

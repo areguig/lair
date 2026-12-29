@@ -50,6 +50,8 @@ import Synchronization
         try resampled(capture.samples)
     }
 
+    public var isOpen: Bool { engine != nil }
+
     public var isCapturing: Bool { capture.recording }
 
     private func resampled(_ raw: [Float]) throws -> [Float] {

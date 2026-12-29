@@ -251,7 +251,8 @@ import os
     }
 
     /// Starts a call, or picks up a session that already exists: `reopening`, or the one a quiet spell hung up on.
-    func summon(_ call: Call, reopening: String? = nil) {
+    /// With `asker`, it's only to answer that call, so the microphone stays as it is.
+    func summon(_ call: Call, reopening: String? = nil, for asker: Call? = nil) {
         guard readiness == .ready, !call.inCall else { return }
         guard !call.guest else { return }
         // A new session now would leave the one at the keyboard behind.
@@ -259,8 +260,9 @@ import os
         // A new attempt replaces the last setup problem instead of stacking another.
         call.lines.removeAll { $0.action == .openSettings }
         do {
-            try microphone.open()
+            if asker == nil { try microphone.open() }
             try start(call, reopening: reopening)
+            call.openedFor = asker?.id
         } catch let error as SetupError {
             report(in: call, .init(role: .problem, text: error.message(for: call.agent.name), action: .openSettings))
         } catch {
@@ -361,7 +363,9 @@ import os
 
     func hangUp(_ call: Call) {
         stopAllColleagues(of: call)
-        call.askedBy = nil
+        // Cleared first: two calls can each have been opened for the other.
+        (call.askedBy, call.openedFor) = (nil, nil)
+        for opened in calls where opened.openedFor == call.id { hangUp(opened) }
         callLink?.revoke(call.id)
         call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
@@ -437,9 +441,13 @@ import os
         }
     }
 
-    /// Guests hold no call of their own: the microphone is only needed for a call or a question.
+    /// Guests hold no call of their own: the microphone is only needed for a question, or for a call you're in.
+    var needsMicrophone: Bool {
+        calls.contains { $0.visitor != nil ? $0.question != nil : $0.inCall && $0.openedFor == nil }
+    }
+
     func closeMicrophoneIfUnused() {
-        if !calls.contains(where: { $0.visitor != nil ? $0.question != nil : $0.inCall }) { microphone.close() }
+        if !needsMicrophone { microphone.close() }
     }
 
     /// What the orb follows: your voice while it listens, its own while it speaks.

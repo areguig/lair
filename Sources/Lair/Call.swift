@@ -58,6 +58,9 @@ import os
     /// Another agent's turn that this call is answering a question for: it isn't heard, the asker tells you.
     struct AskedBy: Equatable { let callID: String, turnID: UUID }
     @ObservationIgnored var askedBy: AskedBy?
+    /// The call this one was opened to answer: it never holds the microphone, and ends with that call. Nil once you
+    /// talk to it yourself.
+    @ObservationIgnored var openedFor: String?
     /// Who you were talking to when this call needed your OK for another agent's question.
     @ObservationIgnored var focusBackTo: String?
     /// Model and thinking level, once the agent says.

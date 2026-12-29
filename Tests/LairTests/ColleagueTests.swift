@@ -121,6 +121,60 @@ private final class ScriptedSession: AgentSession {
         #expect(iris.inCall)
     }
 
+    /// Iris isn't on a call: the question opens one, to an agent that never answers.
+    private func askIrisOnANewCall() async {
+        room.readiness = .ready
+        room.environment = [:]
+        iris.agent.command = ["/bin/sleep", "60"]
+        _ = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerNeverHoldsTheMicrophone() async {
+        await askIrisOnANewCall()
+        #expect(iris.inCall && !room.microphone.isOpen)
+        #expect(room.needsMicrophone)
+        atlas.state = .offline
+        #expect(!room.needsMicrophone)
+        room.hangUp(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerEndsWithTheOneThatAsked() async {
+        await askIrisOnANewCall()
+        room.hangUp(atlas)
+        #expect(!iris.inCall && iris.openedFor == nil && !room.needsMicrophone)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCallYouTalkedToSinceStaysOpen() async {
+        await askIrisOnANewCall()
+        room.interrupt(iris)
+        room.connect(iris, to: ScriptedSession(Self.quick))
+        await room.converse(in: iris, prompt: "Hi", speech: 0, start: Room.clock.now)
+        room.hangUp(atlas)
+        #expect(iris.inCall && room.needsMicrophone)
+        room.hangUp(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerEndsWithTheLastOneThatAsked() async {
+        await askIrisOnANewCall()
+        room.interrupt(iris)
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        let sage = room.calls[2]
+        room.connect(sage, to: ScriptedSession { _, _ in })
+        sage.turnID = UUID()
+        _ = await room.askAgent("Iris", "And now?", from: "sage", patience: .milliseconds(20))
+        room.hangUp(atlas)
+        #expect(iris.inCall && iris.askedBy != nil)
+        room.hangUp(sage)
+        #expect(!iris.inCall)
+    }
+
+    @Test func callsOpenedForEachOtherBothEnd() {
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        (atlas.openedFor, iris.openedFor) = ("iris", "atlas")
+        room.hangUp(atlas)
+        #expect(!atlas.inCall && !iris.inCall)
+    }
+
     /// Cutting off what the asker says next isn't about the question it asked before.
     @Test(.timeLimit(.minutes(1))) func cuttingOffALaterTurnLeavesTheQuestionRunning() async {
         room.connect(iris, to: ScriptedSession { _, _ in })
