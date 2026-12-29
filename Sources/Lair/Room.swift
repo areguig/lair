@@ -59,6 +59,8 @@ import os
     @ObservationIgnored var transcriber: (([Float]) async throws -> String)?
     /// Listens for your reply in place of the microphone, so tests can tell when it would open.
     @ObservationIgnored var listener: ((Call) -> Void)?
+    /// Readies the voice detector in place of `voice`, so tests can hold it.
+    @ObservationIgnored var detectorMaker: (() async -> VoiceModels.Detector?)?
     @ObservationIgnored let microphone: any VoiceInput
     @ObservationIgnored private(set) var speaker: Speaker?
     /// Drives the orb instead of the live microphone and speaker, for the demo video.

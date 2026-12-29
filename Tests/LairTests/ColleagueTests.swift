@@ -33,7 +33,7 @@ private final class ScriptedSession: AgentSession {
     func stop() { finish() }
 }
 
-@MainActor private final class FakeMicrophone: VoiceInput {
+@MainActor final class FakeMicrophone: VoiceInput {
     let meter = LevelMeter()
     private(set) var isOpen = false
     private(set) var isCapturing = false
@@ -257,6 +257,47 @@ private final class ScriptedSession: AgentSession {
         #expect(listens == 1)
         room.hangUp(atlas)
         #expect(!iris.inCall)
+    }
+
+    enum Meanwhile: CaseIterable { case nothing, answeredAndDone, anotherRequest, newSession }
+
+    /// Getting ready to listen takes a moment, and you can click in the panel meanwhile.
+    @Test(.timeLimit(.minutes(1)), arguments: Meanwhile.allCases) func itOnlyListensForTheOKItWasGettingReadyFor(_ meanwhile: Meanwhile) async throws {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        let session = ScriptedSession { _, turn in turn.yield(.approval(request)) }
+        await lookAtIrisOnceItAnswered(session)
+        room.hear(try session.ask("News"), from: iris)
+        await wait { iris.state == .waiting }
+        room.listensForAnswers = true
+        let (ready, release) = AsyncStream<Void>.makeStream()
+        room.detectorMaker = {
+            for await _ in ready {}
+            return VoiceModels.Detector(pause: .normal)
+        }
+        let listening = try #require(room.listenForAnswer(in: iris))
+
+        switch meanwhile {
+        case .nothing: break
+        case .answeredAndDone:
+            room.answer(iris, decision: .allowOnce)
+            session.finish()
+            await iris.turn?.value
+            #expect(iris.state == .ready && iris.pendingApproval == nil)
+        case .anotherRequest:
+            room.answer(iris, decision: .allowOnce)
+            iris.pendingApproval = ApprovalRequest(id: "s", tool: "bash", summary: "make install")
+            iris.state = .waiting
+        case .newSession:
+            // Its requests can be numbered the same.
+            room.connect(iris, to: ScriptedSession { _, _ in })
+            iris.pendingApproval = request
+            iris.state = .waiting
+        }
+        release.finish()
+        await listening.value
+        #expect(microphone.isCapturing == (meanwhile == .nothing))
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isCapturing)
     }
 
     @Test(.timeLimit(.minutes(1))) func talkingWithoutAWorkingMicrophoneDoesntMakeItYours() async {

@@ -94,15 +94,30 @@ extension Room {
         }
     }
 
+    private func makeDetector() async -> VoiceModels.Detector? {
+        if let detectorMaker { return await detectorMaker() }
+        return await voice.detector(pause: sendingPause)
+    }
+
     /// The microphone opens on its own after the agent speaks and sends once you've answered; silence closes it.
     /// Opening only after the voice has finished keeps the agent from hearing itself.
-    func listenForAnswer(in call: Call) {
-        guard listensForAnswers, !silent else { return }
+    @discardableResult func listenForAnswer(in call: Call) -> Task<Void, Never>? {
+        guard listensForAnswers, !silent else { return nil }
         // A call opened for another agent only needs your OK, until you talk to it yourself.
-        guard call.openedFor == nil || call.pendingApproval != nil else { return }
-        if let listener { return listener(call) }
-        Task {
-            guard var detector = await voice.detector(pause: sendingPause), readiness == .ready, call.id == focusedID,
+        guard call.openedFor == nil || call.pendingApproval != nil else { return nil }
+        if let listener {
+            listener(call)
+            return nil
+        }
+        let session = call.session as AnyObject?
+        let (turnID, requestID, askedAt) = (call.turnID, call.pendingApproval?.id, call.questionSince)
+        // Getting ready takes a moment: a click may have answered meanwhile, or the call ended.
+        func stillWanted() -> Bool {
+            (call.session as AnyObject?) === session && call.turnID == turnID
+                && call.pendingApproval?.id == requestID && call.questionSince == askedAt
+        }
+        return Task {
+            guard var detector = await makeDetector(), stillWanted(), readiness == .ready, call.id == focusedID,
                   call.state == .ready || call.state == .waiting, !microphone.isCapturing
             else { return }
             guard openMicrophone(for: call) else { return }

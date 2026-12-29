@@ -32,6 +32,11 @@ public actor VoiceModels {
         /// 16 kHz samples already heard.
         public fileprivate(set) var heard = 0
         public var speaking: Bool { state.triggered }
+
+        /// Hears speech end after `pause`.
+        public init(pause: SendingPause) {
+            segmentation = VadSegmentationConfig(minSilenceDuration: pause.seconds)
+        }
     }
 
     /// The detector reads 16 kHz audio in chunks of this many samples (256 ms).
@@ -71,7 +76,7 @@ public actor VoiceModels {
 
     /// A fresh detector that hears speech end after `pause`, or nil when the model couldn't load.
     public func detector(pause: SendingPause) -> Detector? {
-        vad == nil ? nil : Detector(segmentation: VadSegmentationConfig(minSilenceDuration: pause.seconds))
+        vad == nil ? nil : Detector(pause: pause)
     }
 
     /// Feeds the detector every whole chunk of `samples` it hasn't heard yet.
