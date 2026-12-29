@@ -49,6 +49,10 @@ Lair updates itself: when a new version is out, **Install Lair …** appears in 
 - **Steer by voice.** "Switch to Opus", "think harder", "be brief", "go silent".
 - **See what's better seen.** The agent can open a box under the notch with a comparison, code, a picture, options to pick from, or a field to type a name it can't hear right. Click, type or just say it; "close it" closes the box.
 
+<p align="center">
+  <img src="site/img/box.webp" width="60%" alt="A box under the notch: an agent compares three options in a table, shows the change in code, and offers three choices to click">
+</p>
+
 **Stay in control**
 - **Approve your way.** By voice, in the panel, from the notch or a notification. Say yes once, to all until the turn ends, or always. Nothing is approved unless you said so.
 - **Get news when it's ready.** When background work finishes, the agent tells you as soon as you're free.
@@ -60,7 +64,8 @@ Lair updates itself: when a new version is out, **Install Lair …** appears in 
 
 **Make it yours**
 - English or French for each agent, with its own voice, answer length and personality. The app's screens are in English.
-- Silent mode, sounds, shortcuts, and calls that hang up after a quiet spell.
+- Silent mode, sounds and shortcuts.
+- Calls that hang up after a quiet spell, and go on where you left off when you talk again (with agents that can resume a session, like Claude, opencode and omp).
 - Light and dark, VoiceOver, Reduce Motion and Increase Contrast.
 
 ## Agents
