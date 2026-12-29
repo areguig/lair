@@ -190,6 +190,22 @@ private final class ScriptedSession: AgentSession {
         #expect(!iris.inCall && !microphone.isOpen)
     }
 
+    /// A third call keeps the microphone open, so what you were saying to the one that ends must stop by itself.
+    @Test(.timeLimit(.minutes(1))) func hangingUpTheAskerDuringAnOKByVoiceStopsRecordingButNotAnotherCall() async {
+        let sage = room.calls[2]
+        room.connect(sage, to: ScriptedSession { _, _ in })
+        await askIrisOnANewCall()
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        room.focus(iris)
+        room.pressTalk()
+        #expect(iris.state == .listening && microphone.isCapturing)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isCapturing)
+        #expect(sage.inCall && microphone.isOpen)
+        room.hangUp(sage)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerEndsWithTheOneThatAsked() async {
         await askIrisOnANewCall()
         room.hangUp(atlas)
