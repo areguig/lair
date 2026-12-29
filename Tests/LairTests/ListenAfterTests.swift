@@ -20,6 +20,8 @@ import Testing
         }
     }
 
+    private struct Failure: Error {}
+
     private let room = Room(config: LairConfig(agents: [
         AgentConfig(id: "one", name: "One", kind: .acp, voice: "anna", color: "#000000"),
     ]))
@@ -44,6 +46,16 @@ import Testing
 
     @Test(.timeLimit(.minutes(1))) func itListensOnceAfterNewsOfItsOwn() async {
         #expect(await listens(waiting: [Agent.turn(saying: "The build passed."), Agent.turn(saying: nil)]) == 1)
+    }
+
+    /// What it said before failing may still be playing, and Lair would hear itself.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aTurnThatFailsMidSentenceDoesntOpenTheMicrophone(last: Bool) async {
+        let failing = AgentTurn {
+            $0.yield(.text("The build passed. "))
+            $0.finish(throwing: Failure())
+        }
+        #expect(await listens(waiting: last ? [failing] : [failing, Agent.turn(saying: nil)]) == 0)
+        #expect(call.lines.contains { $0.role == .problem })
     }
 
     @Test(.timeLimit(.minutes(1))) func aSilentTurnAfterATypedMessageDoesntOpenTheMicrophone() async {

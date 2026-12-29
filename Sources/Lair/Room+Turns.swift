@@ -227,6 +227,8 @@ extension Room {
                 announce(phrase(.done(agent: call.agent.name), in: call), for: call)
             }
         } catch {
+            // What it said before failing may still be playing; listening now, Lair would hear itself.
+            listenAfter = false
             guard !Task.isCancelled else { return }
             if error is AgentStopped {
                 let reason = AgentLog.firstLine(for: call.id).map { ": \($0)" } ?? "."
