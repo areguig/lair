@@ -32,6 +32,8 @@ extension Room {
         guard call.state == .ready || call.state == .waiting else { return }
         if call.guest, call.question == nil { return show(hint: "\(call.agent.name) listens only when it asks you something.") }
         guard openMicrophone(for: call) else { return }
+        // You're talking to it, so it's your call now; an OK is still part of what the other agent asked.
+        if call.pendingApproval == nil { call.openedFor = nil }
         speaker?.play(.listening)
         microphone.startCapture()
         call.state = .listening
@@ -96,6 +98,8 @@ extension Room {
     /// Opening only after the voice has finished keeps the agent from hearing itself.
     func listenForAnswer(in call: Call) {
         guard listensForAnswers, !silent else { return }
+        // A call opened for another agent only needs your OK, until you talk to it yourself.
+        guard call.openedFor == nil || call.pendingApproval != nil else { return }
         if let listener { return listener(call) }
         Task {
             guard var detector = await voice.detector(pause: sendingPause), readiness == .ready, call.id == focusedID,

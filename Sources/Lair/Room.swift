@@ -433,8 +433,6 @@ import os
     /// Opened whenever Lair starts listening, not when a call or question starts: an answer elsewhere can close it
     /// in between. Opening an open microphone does nothing.
     func openMicrophone(for call: Call) -> Bool {
-        // You're about to talk to it, so it's your call now; an OK is still part of what the other agent asked.
-        if call.pendingApproval == nil { call.openedFor = nil }
         do {
             try microphone.open()
             return true

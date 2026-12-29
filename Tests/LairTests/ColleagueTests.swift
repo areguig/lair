@@ -37,7 +37,11 @@ private final class ScriptedSession: AgentSession {
     let meter = LevelMeter()
     private(set) var isOpen = false
     private(set) var isCapturing = false
-    func open() { isOpen = true }
+    var fails = false
+    func open() throws {
+        if fails { throw CocoaError(.featureUnsupported) }
+        isOpen = true
+    }
     func close() { (isOpen, isCapturing) = (false, false) }
     func startCapture() { isCapturing = true }
     func stopCapture() -> [Float] { isCapturing = false; return [] }
@@ -220,6 +224,66 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(atlas)
         #expect(iris.inCall && room.needsMicrophone)
         room.hangUp(iris)
+    }
+
+    /// Iris has answered, on a call opened for that, and you're looking at it without having said anything.
+    private func lookAtIrisOnceItAnswered(_ session: ScriptedSession) async {
+        await askIrisOnANewCall()
+        room.interrupt(iris)
+        room.connect(iris, to: session)
+        room.focus(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func newsFromACallYouOnlyLookAtDoesntMakeItYours() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession(Self.quick))
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        room.hear(AgentTurn { Self.quick("", $0) }, from: iris)
+        await iris.turn?.value
+        #expect(iris.lines.contains { $0.role == .agent && $0.text.contains("Prices move.") })
+        #expect(listens == 0)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isOpen)
+    }
+
+    /// Its OK is still asked for by voice, as on any call.
+    @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerStillListensForAnOK() async throws {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        try await room.ask(iris, to: ApprovalRequest(id: "r", tool: "bash", summary: "make"))
+        #expect(listens == 1)
+        room.hangUp(atlas)
+        #expect(!iris.inCall)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func talkingWithoutAWorkingMicrophoneDoesntMakeItYours() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        microphone.fails = true
+        room.pressTalk()
+        #expect(iris.state == .ready)
+        room.hangUp(atlas)
+        #expect(!iris.inCall)
+    }
+
+    /// Iris asked Sage by itself: what comes back isn't you talking to Iris.
+    @Test(.timeLimit(.minutes(1))) func aLateAnswerFromAnotherAgentDoesntMakeItYours() async {
+        let session = ScriptedSession(Self.quick), other = ScriptedSession { _, _ in }
+        await lookAtIrisOnceItAnswered(session)
+        room.connect(room.calls[2], to: other)
+        iris.turnID = UUID()
+        _ = await room.askAgent("Sage", "And you?", from: "iris", patience: .milliseconds(20))
+        iris.turnID = nil
+        iris.state = .ready
+        other.say("Two days.")
+        other.finish()
+        await wait { !session.prompts.isEmpty }
+        await iris.turn?.value
+        room.hangUp(atlas)
+        #expect(!iris.inCall)
+        room.hangUp(room.calls[2])
     }
 
     @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerEndsWithTheLastOneThatAsked() async {
