@@ -96,6 +96,7 @@ extension Room {
     /// Opening only after the voice has finished keeps the agent from hearing itself.
     func listenForAnswer(in call: Call) {
         guard listensForAnswers, !silent else { return }
+        if let listener { return listener(call) }
         Task {
             guard var detector = await voice.detector(pause: sendingPause), readiness == .ready, call.id == focusedID,
                   call.state == .ready || call.state == .waiting, !microphone.isCapturing
