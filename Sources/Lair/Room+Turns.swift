@@ -113,12 +113,14 @@ extension Room {
         playWaitingTurn(in: call)
     }
 
-    func playWaitingTurn(in call: Call) {
+    /// `listenAfter`: the agent has spoken to you, so Lair still listens even if this turn says nothing.
+    func playWaitingTurn(in call: Call, listenAfter: Bool = false) {
         guard call.inCall, call.state == .ready, call.pendingApproval == nil, !call.ownTurnsWaiting.isEmpty else { return }
         let turn = call.ownTurnsWaiting.removeFirst()
         call.state = .thinking
         call.turn = Task {
-            await play({ turn }, in: call, speech: 0, start: Self.clock.now, opening: .init(role: .info, text: phrase(.backWithNews, in: call)))
+            await play({ turn }, in: call, speech: 0, start: Self.clock.now, opening: .init(role: .info, text: phrase(.backWithNews, in: call)),
+                       listenAfter: listenAfter)
         }
     }
 
@@ -135,7 +137,7 @@ extension Room {
     /// Speaks a turn as it comes, asked or the agent's own. `opening` heads an own turn once it says something;
     /// one with nothing to say passes silently.
     private func play(_ turn: () throws -> AgentTurn, in call: Call, speech: Int, start: ContinuousClock.Instant,
-                      typed: Bool = false, opening: Call.Line? = nil) async {
+                      typed: Bool = false, opening: Call.Line? = nil, listenAfter: Bool = false) async {
         let turnID = UUID()
         call.turnID = turnID
         // Answering another agent: written down here, told to you by the one who asked.
@@ -144,7 +146,7 @@ extension Room {
         releaseHold()
         Self.log.notice("\(call.id, privacy: .public): \(opening == nil ? "turn sent" : "agent took a turn of its own", privacy: .public)")
         // The agent spoke to you: listen a few seconds for your reply. Typed turns don't open the mic.
-        var listenAfter = false
+        var listenAfter = listenAfter
         var readAfter: String?
         defer {
             if call.inCall, call.turnID == turnID {
@@ -152,7 +154,11 @@ extension Room {
                 call.turnID = nil
                 call.state = .ready
                 if let readAfter { hold(call, answer: readAfter) }
-                if !call.ownTurnsWaiting.isEmpty { playWaitingTurn(in: call) } else if listenAfter, !call.keyboardNext { listenForAnswer(in: call) }
+                if !call.ownTurnsWaiting.isEmpty {
+                    playWaitingTurn(in: call, listenAfter: listenAfter)
+                } else if listenAfter, !call.keyboardNext {
+                    listenForAnswer(in: call)
+                }
             }
         }
         let clock = Self.clock
@@ -213,7 +219,7 @@ extension Room {
             if unheard { return }
             if call.id == focusedID {
                 await speaker?.waitUntilDone()
-                listenAfter = answered && !typed
+                if answered, !typed { listenAfter = true }
                 if silent, answered { readAfter = call.lines.last { $0.role == .agent && !$0.text.isEmpty }?.text }
             } else if !Task.isCancelled {
                 call.unread = true
