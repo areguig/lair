@@ -128,7 +128,10 @@ extension Room {
     func converse(in call: Call, prompt: String, speech: Int, start: ContinuousClock.Instant,
                           shown: Call.Line? = nil, typed: Bool = false) async {
         guard let session = call.session else { return }
-        call.lines.append(shown ?? .init(role: .you, text: prompt))
+        let line = shown ?? .init(role: .you, text: prompt)
+        // Your words make it your call; another agent's question or answer doesn't.
+        if line.role == .you { call.openedFor = nil }
+        call.lines.append(line)
         let sent = (call.context + [prompt]).joined(separator: "\n\n")
         call.context = []
         await play({ try session.ask(sent) }, in: call, speech: speech, start: start, typed: typed)

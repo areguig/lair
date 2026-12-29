@@ -2,8 +2,20 @@ import AVFoundation
 import FluidAudio
 import Synchronization
 
+/// What a call needs from a microphone, so tests can do without a real one.
+@MainActor public protocol VoiceInput: AnyObject {
+    var meter: LevelMeter { get }
+    var isOpen: Bool { get }
+    var isCapturing: Bool { get }
+    func open() throws
+    func close()
+    func startCapture()
+    func stopCapture() throws -> [Float]
+    func captured() throws -> [Float]
+}
+
 /// Push-to-talk capture. The engine runs for the whole call so the first word isn't clipped by its startup.
-@MainActor public final class Microphone {
+@MainActor public final class Microphone: VoiceInput {
     private var engine: AVAudioEngine?
     private var sampleRate: Double = 0
     private let capture = Capture()
@@ -49,6 +61,8 @@ import Synchronization
     public func captured() throws -> [Float] {
         try resampled(capture.samples)
     }
+
+    public var isOpen: Bool { engine != nil }
 
     public var isCapturing: Bool { capture.recording }
 

@@ -31,12 +31,14 @@ extension Room {
               let target = others.first(where: { $0.agent.name == found })
         else { return "You can't ask \(name). You can ask: \(others.map(\.agent.name).joined(separator: ", "))." }
         guard target.atKeyboard == nil else { return "\(found) is at the user's keyboard and can't answer now. Tell the user." }
-        if !target.inCall { summon(target) }
+        if !target.inCall { summon(target, for: source) }
         guard target.inCall else { return "\(found) couldn't be started. Tell the user." }
         guard target.state == .ready else { return "\(found) is busy with something else. Tell the user." }
 
         let asked = Call.AskedBy(callID: source.id, turnID: turnID)
         target.askedBy = asked
+        // Only matters for a call another agent opened before: it now ends with the one that asked last.
+        if target.openedFor != nil { target.openedFor = source.id }
         target.state = .thinking
         Self.log.notice("\(source.id, privacy: .public): asked \(target.id, privacy: .public)")
         source.lines.append(.init(role: .info, text: phrase(.asked(agent: found, question: question), in: source)))
