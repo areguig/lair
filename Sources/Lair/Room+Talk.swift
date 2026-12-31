@@ -15,7 +15,7 @@ extension Room {
         case .microphoneDenied, .failed: return show(hint: "Lair can't listen yet; see below.")
         }
         // Already listening for your answer: the key takes over, and letting go sends.
-        if answering?.callID == focusedID, focused?.state == .listening { return answering = nil }
+        if answering != nil, focused?.state == .listening { return answering = nil }
         // An agent waiting on your OK takes the answer, even if another one is in focus.
         if focused?.state != .waiting, let waiting = calls.first(where: { $0.state == .waiting }) {
             if waiting.askedBy != nil { waiting.focusBackTo = focusedID }

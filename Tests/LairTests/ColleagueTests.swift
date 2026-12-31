@@ -677,6 +677,19 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(atlas)
     }
 
+    /// Another call's hands-free state neither stops your recording from being sent nor gets cleared with it.
+    @Test(.timeLimit(.minutes(1))) func sendingARecordingLeavesAnotherCallsListenAlone() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession(Self.quick))
+        room.transcriber = { _ in "Check the backups" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.answering = .init(callID: atlas.id, since: .now)
+        room.focus(atlas)
+        #expect(iris.state == .thinking && room.answering?.callID == atlas.id)
+        await iris.turn?.value
+        room.hangUp(iris)
+    }
+
     /// You leave and come back before the first listen wakes up: it leaves the second one alone.
     @Test(.timeLimit(.minutes(1))) func anOldListenLeavesTheNewOneAlone() async throws {
         room.readiness = .ready
