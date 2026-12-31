@@ -47,6 +47,7 @@ extension Room {
     func releaseTalk() {
         guard let call = focused, call.state == .listening else { return }
         answering = nil
+        defer { closeMicrophoneIfUnused() }
         let samples = (try? microphone.stopCapture()) ?? []
         guard samples.count >= minimumSpeech else {
             call.state = call.idle
@@ -124,25 +125,29 @@ extension Room {
             speaker?.play(.yourTurn)
             microphone.startCapture()
             call.state = .listening
-            answering = Answering(callID: call.id, since: .now)
+            let since = Date.now
+            answering = Answering(callID: call.id, since: since)
             let start = Self.clock.now
             var turn = FollowUp.Turn()
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
-                guard answering?.callID == call.id, call.state == .listening, call.id == focusedID,
-                      let samples = try? microphone.captured(),
-                      let next = try? await voice.listen(detector, to: samples),
-                      answering?.callID == call.id, call.state == .listening
-                else { break }
-                detector = next
-                if detector.speaking { answering?.hearing = true }
-                switch turn.update(speaking: detector.speaking, elapsed: Self.clock.now - start) {
-                case .listen: continue
-                case .send: return releaseTalk()
-                case .giveUp:
-                    _ = try? microphone.stopCapture()
-                    call.state = call.idle
+                guard answering?.since == since, call.state == .listening, call.id == focusedID else { break }
+                let next = try? await voice.listen(detector, to: microphone.captured())
+                // Taken over or ended meanwhile: the microphone isn't this listen's to stop.
+                guard answering?.since == since, call.state == .listening else { break }
+                if let next {
+                    detector = next
+                    if detector.speaking { answering?.hearing = true }
+                    switch turn.update(speaking: detector.speaking, elapsed: Self.clock.now - start) {
+                    case .listen: continue
+                    case .send: return releaseTalk()
+                    case .giveUp: break
+                    }
                 }
+                // Silence, or it can't be heard: either way, stop recording.
+                _ = try? microphone.stopCapture()
+                call.state = call.idle
+                closeMicrophoneIfUnused()
                 break
             }
             if answering?.callID == call.id { answering = nil }
