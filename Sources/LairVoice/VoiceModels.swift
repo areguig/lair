@@ -81,9 +81,9 @@ public actor VoiceModels {
 
     /// Feeds the detector every whole chunk of `samples` it hasn't heard yet.
     public func listen(_ detector: Detector, to samples: [Float]) async throws -> Detector {
-        guard let vad else { throw Failure.notLoaded }
         var detector = detector
         while samples.count - detector.heard >= Self.detectorChunk {
+            guard let vad else { throw Failure.notLoaded }
             let chunk = Array(samples[detector.heard..<detector.heard + Self.detectorChunk])
             detector.state = try await vad.processStreamingChunk(chunk, state: detector.state, config: detector.segmentation).state
             detector.heard += Self.detectorChunk

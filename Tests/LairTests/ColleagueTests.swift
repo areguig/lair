@@ -561,6 +561,24 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// Listening on its own for your OK hears nothing, and gives up.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func givingUpClosesTheMicrophoneUnlessAnotherCallNeedsIt(_ needed: Bool) async throws {
+        await atlasGoesQuiet(whileIrisIs: .ready)
+        let sage = room.calls[2]
+        if needed { room.connect(sage, to: ScriptedSession { _, _ in }) }
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        room.listensForAnswers = true
+        room.detectorMaker = { VoiceModels.Detector(pause: .normal) }
+        let listening = try #require(room.listenForAnswer(in: iris))
+        await wait { microphone.isCapturing }
+        #expect(iris.state == .listening && microphone.isOpen)
+        await listening.value
+        #expect(iris.state == .waiting && !microphone.isCapturing && microphone.isOpen == needed)
+        room.hangUp(iris)
+        room.hangUp(sage)
+    }
+
     /// Iris has answered, on a call opened for that, and you're looking at it without having said anything.
     private func lookAtIrisOnceItAnswered(_ session: any AgentSession) async {
         await askIrisOnANewCall()
@@ -629,7 +647,7 @@ private final class ScriptedSession: AgentSession {
             iris.state = .waiting
         }
         release.finish()
-        await listening.value
+        if meanwhile == .nothing { await wait { microphone.isCapturing } } else { await listening.value }
         #expect(microphone.isCapturing == (meanwhile == .nothing))
         room.hangUp(atlas)
         #expect(!iris.inCall && !microphone.isCapturing)
