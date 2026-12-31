@@ -635,6 +635,56 @@ private final class ScriptedSession: AgentSession {
         #expect(!iris.inCall && !microphone.isCapturing)
     }
 
+    /// You're back on Iris, which is about to ask for the OK you missed, and you click it.
+    @Test(.timeLimit(.minutes(1))) func anOKClickedBeforeItsHeardIsntAskedFor() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        iris.unheard = ["Can I run make?"]
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var making = false
+        room.synthesizer = { _ in
+            making = true
+            for await _ in audio {}
+            return []
+        }
+        room.focus(iris)
+        await wait { making }
+        let replay = iris.replay
+        room.answer(iris, decision: .allowOnce)
+        finish.finish()
+        await replay?.value
+        #expect(iris.state == .thinking)
+        room.hangUp(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func whatItSaysDoesntTakeOverYourRecording() async throws {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.synthesizer = { _ in
+            room.pressTalk()
+            return []
+        }
+        #expect(try await !room.say("Hello.", in: iris))
+        #expect(iris.state == .listening)
+        room.hangUp(iris)
+    }
+
+    /// Looking away in the middle keeps the rest, in order.
+    @Test(.timeLimit(.minutes(1))) func whatYouMissedIsKeptWhenYouLookAwayAgain() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.unheard = ["One.", "Two."]
+        room.synthesizer = { _ in
+            room.focus(atlas)
+            return []
+        }
+        room.focus(iris)
+        await iris.replay?.value
+        #expect(iris.unheard == ["One.", "Two."])
+        room.hangUp(iris)
+    }
+
     @Test(.timeLimit(.minutes(1))) func talkingWithoutAWorkingMicrophoneDoesntMakeItYours() async {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
         microphone.fails = true

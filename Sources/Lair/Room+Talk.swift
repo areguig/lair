@@ -34,6 +34,7 @@ extension Room {
         guard openMicrophone(for: call) else { return }
         // An OK is still part of what the other agent asked.
         if !call.awaitsYou { call.utterance = .init(askerHungUp: call.utterance?.askerHungUp ?? false) }
+        call.dropUnheard()
         speaker?.play(.listening)
         microphone.startCapture()
         call.state = .listening

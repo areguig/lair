@@ -153,7 +153,7 @@ extension Room {
         call.turnID = turnID
         // Answering another agent: written down here, told to you by the one who asked.
         let unheard = call.askedBy != nil
-        call.unheard = []
+        call.dropUnheard()
         releaseHold()
         Self.log.notice("\(call.id, privacy: .public): \(opening == nil ? "turn sent" : "agent took a turn of its own", privacy: .public)")
         // The agent spoke to you: listen a few seconds for your reply. Typed turns don't open the mic.
@@ -297,6 +297,7 @@ extension Room {
     /// The first answer wins, whether it comes by voice, the panel or the notification.
     func answer(_ call: Call, decision: ApprovalDecision) {
         guard let request = call.pendingApproval else { return }
+        call.dropUnheard()
         call.pendingApproval = nil
         notifier.remove(request.id)
         // Clicked while Lair was listening for it: what you were saying isn't for the next request.

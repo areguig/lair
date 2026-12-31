@@ -14,21 +14,23 @@ extension Room {
 
     func say(_ sentence: String, in call: Call) async throws -> Bool {
         let text = Speakable.text(sentence)
-        guard !silent, !text.isEmpty, let speaker else { return false }
+        guard !silent, !text.isEmpty, speaker != nil || synthesizer != nil else { return false }
         guard call.id == focusedID else {
             call.unheard.append(sentence)
             return false
         }
-        let samples = try await voice.speech(for: text, voice: call.agent.voice, language: call.agent.spokenLanguage)
-        // Hung up while the sentence was being synthesized: setting `.speaking` would bring the call back.
-        guard call.inCall, !silent else { return false }
+        let samples = if let synthesizer { try await synthesizer(text) } else {
+            try await voice.speech(for: text, voice: call.agent.voice, language: call.agent.spokenLanguage)
+        }
+        // Hung up or talked over while the sentence was being synthesized: `.speaking` would undo that.
+        guard call.inCall, call.state != .listening, !silent, !Task.isCancelled else { return false }
         // Focus may have moved while the sentence was being synthesized.
-        guard !Task.isCancelled, call.id == focusedID else {
+        guard call.id == focusedID else {
             call.unheard.append(sentence)
             return false
         }
         call.state = .speaking
-        speaker.enqueue(samples) { [weak self, weak call] in
+        speaker?.enqueue(samples) { [weak self, weak call] in
             if let self, let call, call.id == self.focusedID, call.state == .speaking { self.speaking = sentence }
         }
         return true
@@ -54,16 +56,19 @@ extension Room {
             if call.inCall, call.state != .ready, call.state != .waiting { call.unheard = [] }
             return
         }
-        let sentences = call.unheard
-        call.unheard = []
-        let resume = call.state
-        Task {
-            for sentence in sentences {
-                guard call.id == focusedID else { return }
-                _ = try? await say(sentence, in: call)
+        // The one under way says what was added too.
+        guard call.replay == nil else { return }
+        call.replay = Task {
+            while call.id == focusedID, !call.unheard.isEmpty, !Task.isCancelled {
+                let sentences = call.unheard
+                call.unheard = []
+                // Once you look away, `say` keeps the rest for later.
+                for sentence in sentences where !Task.isCancelled { _ = try? await say(sentence, in: call) }
+                await speaker?.waitUntilDone()
             }
-            await speaker?.waitUntilDone()
-            if call.id == focusedID, call.state == .speaking { call.state = resume }
+            guard !Task.isCancelled else { return }
+            call.replay = nil
+            if call.id == focusedID, call.state == .speaking { call.state = call.idle }
             listenForAnswer(in: call)
         }
     }

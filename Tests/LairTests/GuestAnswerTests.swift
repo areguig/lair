@@ -78,4 +78,86 @@ import Testing
         room.answerQuestion(of: call, with: "Red")
         #expect(await answer.value == "Red")
     }
+
+    enum Reply: CaseIterable { case spoken, clicked }
+
+    /// The question's audio is still being made when you answer, the first time it's asked or once you're back.
+    @Test(.timeLimit(.minutes(1)), arguments: Reply.allCases, [true, false])
+    func answeringBeforeTheQuestionIsHeardKeepsYourAnswer(_ reply: Reply, _ lookedAway: Bool) async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let microphone = FakeMicrophone()
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: microphone)
+        room.readiness = .ready
+        room.calls[0].state = .ready
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        room.transcriber = { _ in "Red" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        var made = 0
+        var (audio, finish) = AsyncStream<Void>.makeStream()
+        room.synthesizer = { _ in
+            made += 1
+            for await _ in audio {}
+            return []
+        }
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        let answer = Task { await room.guestAsks("Which one?", from: guest) }
+        while made == 0, !Task.isCancelled { await Task.yield() }
+        if lookedAway {
+            room.focus(room.calls[0])
+            finish.finish()
+            while call.unheard.isEmpty, !Task.isCancelled { await Task.yield() }
+            (audio, finish) = AsyncStream<Void>.makeStream()
+            try? await Task.sleep(for: .milliseconds(20))
+            listens = 0
+        }
+        switch reply {
+        case .spoken: room.pressTalk()
+        case .clicked:
+            room.focus(call)
+            room.answerQuestion(of: call, with: "Red")
+        }
+        finish.finish()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(call.state == (reply == .spoken ? .listening : .ready) && listens == 0)
+        room.releaseTalk()
+        #expect(!microphone.isCapturing)
+        // Lets the guest go if the answer was lost.
+        try? await Task.sleep(for: .milliseconds(50))
+        room.skipQuestion(of: call)
+        #expect(await answer.value == "Red")
+    }
+
+    /// News you missed comes first, then the question, and talking stops both.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aQuestionFollowsWhatYouMissed(_ talk: Bool) async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let microphone = FakeMicrophone()
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: microphone)
+        room.readiness = .ready
+        room.listensForAnswers = true
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        room.focus(room.calls[0])
+        call.unheard = ["Done."]
+        var made: [String] = [], listens: [Int] = []
+        room.listener = { _ in listens.append(made.count) }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        room.synthesizer = {
+            made.append($0)
+            for await _ in audio {}
+            return []
+        }
+        let answer = Task { await room.guestAsks("Which one?", from: guest) }
+        while made.isEmpty, !Task.isCancelled { await Task.yield() }
+        let replay = call.replay
+        if talk { room.pressTalk() }
+        finish.finish()
+        await replay?.value
+        #expect(made.first == "Done." && made.count == (talk ? 1 : 2) && listens == (talk ? [] : [2]))
+        #expect(call.state == (talk ? .listening : .waiting) && microphone.isCapturing == talk)
+        room.answerQuestion(of: call, with: "Red")
+        #expect(await answer.value == "Red")
+    }
 }

@@ -110,20 +110,14 @@ extension Room {
                 call.questionChoices = choices
                 call.questionSince = .now
                 call.questionDeadline = .now + TimeInterval(wait / .seconds(1))
-                focus(call)
                 call.state = .waiting
+                let spoken = [question, Choices.spoken(choices, after: question, language: call.agent.spokenLanguage)].compactMap { $0 }.joined(separator: " ")
+                call.unheard.append(introduce(spoken, by: call, Phrase.asks))
+                focus(call)
+                // Already in focus, nothing else starts it.
+                replayUnheard(call)
                 notifier.postQuestion(question, choices: choices, id: call.id, from: call.agent.name)
                 speaker?.play(.needsYou)
-                Task {
-                    let spoken = [question, Choices.spoken(choices, after: question, language: call.agent.spokenLanguage)].compactMap { $0 }.joined(separator: " ")
-                    _ = try? await say(introduce(spoken, by: call, Phrase.asks), in: call)
-                    await speaker?.waitUntilDone()
-                    // Unless you're already answering.
-                    if call.question != nil, call.state == .speaking || call.state == .waiting {
-                        call.state = .waiting
-                        listenForAnswer(in: call)
-                    }
-                }
                 Task {
                     try? await Task.sleep(for: wait)
                     if call.questionText == question { resolveQuestion(of: call, with: nil, note: "No answer in time.") }
@@ -187,6 +181,7 @@ extension Room {
     /// The first answer wins; nil tells the guest you didn't answer, and `note` tells you why.
     func resolveQuestion(of call: Call, with answer: String?, note: String = "No answer given.") {
         guard let question = call.question else { return }
+        call.dropUnheard()
         // Shown in its card while it waits; the transcript gets it once it's answered.
         if let asked = call.questionText { call.lines.append(.init(role: .agent, text: asked)) }
         call.question = nil

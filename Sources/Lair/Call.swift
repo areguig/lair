@@ -97,6 +97,8 @@ import os
     @ObservationIgnored var thinkingNextCall: String?
     /// What the agent said while another agent had the floor, heard when you switch to it.
     @ObservationIgnored var unheard: [String] = []
+    /// Says what's in `unheard`; one at a time, so there's only one to stop.
+    @ObservationIgnored var replay: Task<Void, Never>?
     @ObservationIgnored var session: (any AgentSession)?
     /// Done once the agent has said whether it takes the tools it was offered.
     @ObservationIgnored var toolsKnown: Task<Void, Never>?
@@ -147,6 +149,12 @@ import os
 
     var id: String { agent.id }
     var inCall: Bool { state != .offline }
+
+    /// You answered, or it moved on: what it hadn't said yet stays in the transcript.
+    func dropUnheard() {
+        replay?.cancel()
+        (replay, unheard) = (nil, [])
+    }
 
     /// Readies the next session: going on with a conversation keeps the model and thinking level it had.
     func prepareSession(reopening: Bool) {

@@ -57,6 +57,8 @@ import os
     @ObservationIgnored let voice = VoiceModels()
     /// Writes down a spoken yes or no in place of `voice`, so tests can hold it.
     @ObservationIgnored var transcriber: (([Float]) async throws -> String)?
+    /// Makes a sentence's audio in place of `voice`, so tests can hold it.
+    @ObservationIgnored var synthesizer: ((String) async throws -> [Float])?
     /// Listens for your reply in place of the microphone, so tests can tell when it would open.
     @ObservationIgnored var listener: ((Call) -> Void)?
     /// Readies the voice detector in place of `voice`, so tests can hold it.
@@ -396,7 +398,7 @@ import os
         if call.state == .listening { _ = try? microphone.stopCapture() }
         call.state = .offline
         call.unread = false
-        call.unheard = []
+        call.dropUnheard()
         closeMicrophoneIfUnused()
     }
 
