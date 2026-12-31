@@ -454,8 +454,115 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    private func beQuiet(_ calls: Call...) {
+        for call in calls { call.quietSince = .now - 16 * 60 }
+        room.hangUpQuietCalls()
+    }
+
+    private func hangUpAfterAQuarterOfAnHour() {
+        var config = LairConfig(agents: room.calls.map(\.agent))
+        config.listenForAnswers = false
+        config.hangUpAfterMinutes = 15
+        room.apply(config)
+    }
+
+    /// Atlas has gone quiet; Iris, on a call opened for it, is at `state`.
+    private func atlasGoesQuiet(whileIrisIs state: CallState) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        hangUpAfterAQuarterOfAnHour()
+        atlas.turnID = nil
+        atlas.state = .ready
+        iris.state = state
+        beQuiet(atlas)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [CallState.thinking, .ready]) func aQuietSpellOnlyEndsTheQuietCall(_ state: CallState) async {
+        await atlasGoesQuiet(whileIrisIs: state)
+        #expect(!atlas.inCall && iris.state == state && !room.needsMicrophone)
+        room.hangUp(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aCallOpenedToAnswerKeepsItsConversationAfterAQuietSpell() async {
+        await lookAtIrisOnceItAnswered(FakeSession(resumableID: "s1"))
+        hangUpAfterAQuarterOfAnHour()
+        await wait { iris.conversation != nil }
+        atlas.turnID = nil
+        atlas.state = .ready
+        beQuiet(atlas, iris)
+        #expect(!atlas.inCall && !iris.inCall && iris.paused?.id == "s1")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aQuietAskerStaysUntilTheAnswerComes() async {
+        let session = ScriptedSession { _, _ in }
+        room.connect(iris, to: session)
+        hangUpAfterAQuarterOfAnHour()
+        _ = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+        atlas.turnID = nil
+        atlas.state = .ready
+        beQuiet(atlas)
+        #expect(atlas.inCall && iris.askedBy != nil)
+        session.say("Two days.")
+        session.finish()
+        await iris.turn?.value
+        // Answered, but not told yet.
+        room.hangUpQuietCalls()
+        #expect(atlas.inCall)
+        await wait { !asker.prompts.isEmpty }
+        #expect(asker.prompts.first?.contains("Two days.") == true)
+        room.hangUp(atlas)
+        room.hangUp(iris)
+    }
+
+    /// You stopped the other one, so there's no answer to stay open for.
+    @Test(.timeLimit(.minutes(1))) func stoppingTheOtherOneDoesntKeepAQuietAskerOpen() async {
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        hangUpAfterAQuarterOfAnHour()
+        _ = await room.askAgent("Iris", "Well?", from: "atlas", patience: .milliseconds(20))
+        atlas.turnID = nil
+        atlas.state = .ready
+        beQuiet(atlas)
+        #expect(atlas.inCall)
+        room.interrupt(iris)
+        await iris.turn?.value
+        room.hangUpQuietCalls()
+        #expect(!atlas.inCall)
+        room.hangUp(iris)
+    }
+
+    /// You never talked to Iris, so it still goes with Atlas when you pick that call up again and hang up.
+    @Test(.timeLimit(.minutes(1))) func hangingUpAnAskerBackFromAQuietSpellEndsTheCallItOpened() async {
+        await atlasGoesQuiet(whileIrisIs: .ready)
+        #expect(!atlas.inCall && iris.inCall)
+        room.connect(atlas, to: ScriptedSession { _, _ in })
+        room.hangUp(atlas)
+        #expect(!iris.inCall)
+    }
+
+    enum Ending: CaseIterable { case tap, noWords, lookAway, okByVoice, okLookAway, okByClick }
+
+    /// With the asker gone, nothing else closes the microphone after you.
+    @Test(.timeLimit(.minutes(1)), arguments: Ending.allCases) func theMicrophoneClosesAfterYouOnceTheAskerIsGone(_ ending: Ending) async {
+        await atlasGoesQuiet(whileIrisIs: .ready)
+        room.transcriber = { _ in ending == .okByVoice ? "yes" : "" }
+        if [.okByVoice, .okLookAway, .okByClick].contains(ending) {
+            iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+            iris.state = .waiting
+        }
+        if ending == .okByVoice || ending == .noWords { microphone.recording = Array(repeating: 0, count: 16_000) }
+        room.pressTalk()
+        #expect(iris.state == .listening && microphone.isOpen)
+        switch ending {
+        case .tap, .noWords, .okByVoice: room.releaseTalk()
+        case .lookAway, .okLookAway: room.focus(atlas)
+        case .okByClick: room.answer(iris, decision: .allowOnce)
+        }
+        if ending == .noWords { await iris.turn?.value }
+        #expect(iris.inCall && !microphone.isOpen)
+        room.hangUp(iris)
+    }
+
     /// Iris has answered, on a call opened for that, and you're looking at it without having said anything.
-    private func lookAtIrisOnceItAnswered(_ session: ScriptedSession) async {
+    private func lookAtIrisOnceItAnswered(_ session: any AgentSession) async {
         await askIrisOnANewCall()
         room.interrupt(iris)
         room.connect(iris, to: session)

@@ -47,6 +47,7 @@ extension Room {
     func releaseTalk() {
         guard let call = focused, call.state == .listening else { return }
         answering = nil
+        defer { closeMicrophoneIfUnused() }
         let samples = (try? microphone.stopCapture()) ?? []
         guard samples.count >= minimumSpeech else {
             call.state = call.idle
@@ -151,6 +152,7 @@ extension Room {
                 case .giveUp:
                     _ = try? microphone.stopCapture()
                     call.state = call.idle
+                    closeMicrophoneIfUnused()
                 }
                 break
             }
