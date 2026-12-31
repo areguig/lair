@@ -56,4 +56,26 @@ import Testing
         await (try #require(listening)).value
         #expect(!microphone.isOpen && !microphone.isCapturing)
     }
+
+    /// You look at another agent while the question is being asked aloud: talk still answers it.
+    @Test(.timeLimit(.minutes(1))) func talkAnswersAQuestionYouLookedAwayFrom() async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let microphone = FakeMicrophone()
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: microphone)
+        room.readiness = .ready
+        room.calls[0].state = .ready
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        let answer = Task { await room.guestAsks("Which one?", from: guest) }
+        while call.question == nil { await Task.yield() }
+        call.state = .speaking
+        room.focus(room.calls[0])
+        room.pressTalk()
+        #expect(room.focusedID == call.id && call.state == .listening && microphone.isCapturing)
+        // The question's audio ends meanwhile.
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(call.state == .listening)
+        room.answerQuestion(of: call, with: "Red")
+        #expect(await answer.value == "Red")
+    }
 }

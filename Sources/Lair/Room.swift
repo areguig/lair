@@ -246,7 +246,7 @@ import os
             }
             if previous.state == .speaking {
                 stopSpeaking()
-                previous.state = .thinking
+                previous.state = previous.awaitsYou ? .waiting : .thinking
             }
         }
         focusedID = call.id

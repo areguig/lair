@@ -118,7 +118,8 @@ extension Room {
                     let spoken = [question, Choices.spoken(choices, after: question, language: call.agent.spokenLanguage)].compactMap { $0 }.joined(separator: " ")
                     _ = try? await say(introduce(spoken, by: call, Phrase.asks), in: call)
                     await speaker?.waitUntilDone()
-                    if call.question != nil {
+                    // Unless you're already answering.
+                    if call.question != nil, call.state == .speaking || call.state == .waiting {
                         call.state = .waiting
                         listenForAnswer(in: call)
                     }
