@@ -255,10 +255,9 @@ import os
                 closeMicrophoneIfUnused()
             }
             pauseReplay(of: previous)
-            if previous.state == .speaking {
-                stopSpeaking()
-                previous.state = previous.silenced
-            }
+            // Its words may still play after it moved on, as when you click an OK.
+            if previous.state == .speaking || speaking != nil { stopSpeaking() }
+            if previous.state == .speaking { previous.state = previous.silenced }
         }
         focusedID = call.id
         calls.removeAll { $0.stranger && !$0.inCall && $0 !== call }
@@ -397,7 +396,7 @@ import os
         if holding == call.id { releaseHold() }
         call.session?.stop()
         call.session = nil
-        if call.state == .speaking { stopSpeaking() }
+        if call.state == .speaking || call.id == focusedID && speaking != nil { stopSpeaking() }
         // Other calls keep the microphone open; this one's capture must still end.
         if call.state == .listening { _ = try? microphone.stopCapture() }
         call.state = .offline

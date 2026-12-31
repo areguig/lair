@@ -25,17 +25,20 @@ extension Room {
         !silent && !Speakable.text(sentence).isEmpty && (speaker != nil || synthesizer != nil)
     }
 
-    private func speak(_ sentence: String, in call: Call) async throws -> Bool {
+    /// `replaying`: it waits for the words before it to be heard, so until then it can still be dropped by itself.
+    private func speak(_ sentence: String, in call: Call, replaying: Bool = false) async throws -> Bool {
         guard canSay(sentence), call.id == focusedID else { return false }
         let text = Speakable.text(sentence)
         let samples = if let synthesizer { try await synthesizer(text) } else {
             try await voice.speech(for: text, voice: call.agent.voice, language: call.agent.spokenLanguage)
         }
+        if replaying { await waitUntilSpoken() }
         // Hung up or talked over while the sentence was being synthesized: `.speaking` would undo that.
         // Focus may have moved too.
         guard call.inCall, call.state != .listening, !silent, !Task.isCancelled, call.id == focusedID else { return false }
         // You can answer a question while it's being asked.
         call.state = call.awaitsYou ? .waiting : .speaking
+        if replaying { call.replaying = true }
         speaker?.enqueue(samples) { [weak self, weak call] in
             if let self, let call, call.id == self.focusedID, call.state == .speaking { self.speaking = sentence }
         }
@@ -66,10 +69,11 @@ extension Room {
         call.replay = Task {
             // One at a time: each stays in `unheard` until you've heard it all, so talking or looking away loses none.
             while !Task.isCancelled, call.id == focusedID, let sentence = call.unheard.first {
-                _ = try? await speak(sentence, in: call)
+                _ = try? await speak(sentence, in: call, replaying: true)
                 guard !Task.isCancelled, call.id == focusedID, call.state != .listening else { break }
                 await waitUntilSpoken()
                 guard !Task.isCancelled, call.id == focusedID else { break }
+                call.replaying = false
                 call.unheard.removeFirst()
             }
             guard !Task.isCancelled else { return }
@@ -81,16 +85,18 @@ extension Room {
     }
 
     /// Cuts off what it's catching you up on or asking; the sentence you didn't hear to the end stays in `unheard`.
-    func pauseReplay(of call: Call) {
+    /// So are the words before it, unless `finishingEarlierWords`.
+    func pauseReplay(of call: Call, finishingEarlierWords: Bool = false) {
         guard let replay = call.replay else { return }
         replay.cancel()
         call.replay = nil
-        stopSpeaking()
+        if call.replaying || !finishingEarlierWords { stopSpeaking() }
+        call.replaying = false
     }
 
     /// You answered, or it moved on: what it hadn't said yet stays in the transcript.
-    func dropUnheard(of call: Call) {
-        pauseReplay(of: call)
+    func dropUnheard(of call: Call, finishingEarlierWords: Bool = false) {
+        pauseReplay(of: call, finishingEarlierWords: finishingEarlierWords)
         call.unheard = []
     }
 

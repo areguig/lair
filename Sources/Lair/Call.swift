@@ -99,6 +99,8 @@ import os
     @ObservationIgnored var unheard: [String] = []
     /// Says what's in `unheard`; one at a time, so there's only one to stop.
     @ObservationIgnored var replay: Task<Void, Never>?
+    /// A sentence from `unheard` is playing, not just being made or waiting for the words before it.
+    @ObservationIgnored var replaying = false
     @ObservationIgnored var session: (any AgentSession)?
     /// Done once the agent has said whether it takes the tools it was offered.
     @ObservationIgnored var toolsKnown: Task<Void, Never>?

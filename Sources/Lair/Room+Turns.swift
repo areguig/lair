@@ -300,7 +300,7 @@ extension Room {
     /// The first answer wins, whether it comes by voice, the panel or the notification.
     func answer(_ call: Call, decision: ApprovalDecision) {
         guard let request = call.pendingApproval else { return }
-        dropUnheard(of: call)
+        dropUnheard(of: call, finishingEarlierWords: true)
         call.pendingApproval = nil
         notifier.remove(request.id)
         // Clicked while Lair was listening for it: what you were saying isn't for the next request.

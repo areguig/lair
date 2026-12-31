@@ -223,6 +223,7 @@ import Testing
             return []
         }
         room.playback = {
+            guard call.replaying else { return }
             playing = true
             for await _ in audio {}
         }

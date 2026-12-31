@@ -751,6 +751,7 @@ private final class ScriptedSession: AgentSession {
         }
         let (audio, finish) = AsyncStream<Void>.makeStream()
         room.playback = {
+            guard self.iris.replaying else { return }
             playing += 1
             for await _ in audio {}
         }
@@ -796,6 +797,7 @@ private final class ScriptedSession: AgentSession {
             return []
         }
         room.playback = {
+            guard self.iris.replaying else { return }
             playing = true
             for await _ in audio {}
         }
@@ -821,6 +823,70 @@ private final class ScriptedSession: AgentSession {
         #expect(made == ["One."] && iris.state == expected)
         // Cut off without an answer, it can still go on.
         #expect(iris.unheard == (ending == .interrupted ? ["One.", "Two."] : []))
+        room.hangUp(iris)
+    }
+
+    enum BeforeTheQuestion: CaseIterable { case nothing, clicked, talked, lookedAway }
+
+    /// The question is ready while the sentence before it still plays: a click drops only the question.
+    @Test(.timeLimit(.minutes(1)), arguments: BeforeTheQuestion.allCases) func anOKClickedDuringTheSentenceBeforeIsntAskedFor(_ meanwhile: BeforeTheQuestion) async {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        let session = ScriptedSession { _, turn in
+            turn.yield(.text("I looked. "))
+            turn.yield(.approval(request))
+        }
+        await lookAtIrisOnceItAnswered(session)
+        room.transcriber = { _ in "Build it" }
+        var made = 0, waits = 0
+        room.synthesizer = { _ in
+            made += 1
+            return []
+        }
+        let (sentence, finish) = AsyncStream<Void>.makeStream()
+        let (question, finishQuestion) = AsyncStream<Void>.makeStream()
+        room.playback = {
+            waits += 1
+            for await _ in self.iris.replaying ? question : sentence {}
+        }
+        iris.turn = Task { await room.reply(in: iris, to: []) }
+        await wait { made == 2 && waits == 1 }
+        room.speaking = "I looked."
+        let replay = iris.replay
+        #expect(iris.state == .waiting && !iris.replaying)
+        switch meanwhile {
+        case .nothing: break
+        case .clicked: room.answer(iris, decision: .allowOnce)
+        case .talked: room.pressTalk()
+        case .lookedAway: room.focus(atlas)
+        }
+        // Talking or looking away cuts off the sentence too.
+        #expect(room.speaking == (meanwhile == .nothing || meanwhile == .clicked ? "I looked." : nil))
+        finish.finish()
+        if meanwhile == .nothing {
+            await wait { iris.replaying }
+            room.answer(iris, decision: .allowOnce)
+            #expect(room.speaking == nil)
+        }
+        finishQuestion.finish()
+        await replay?.value
+        let answered = meanwhile == .nothing || meanwhile == .clicked
+        #expect(waits == (meanwhile == .nothing ? 2 : 1) && !iris.replaying)
+        #expect(iris.state == (answered ? .thinking : meanwhile == .talked ? .listening : .waiting))
+        #expect(session.answers == (answered ? ["r: allowOnce"] : []))
+        room.hangUp(iris)
+    }
+
+    /// The sentence before the OK goes on after your click, but not once you look away or hang up.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func theSentenceBeforeAnOKStopsWhenYouGo(_ hangUp: Bool) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        iris.turnID = UUID()
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        room.speaking = "I looked."
+        room.answer(iris, decision: .allowOnce)
+        #expect(iris.state == .thinking && room.speaking == "I looked.")
+        if hangUp { room.hangUp(iris) } else { room.focus(atlas) }
+        #expect(room.speaking == nil && iris.state == (hangUp ? .offline : .thinking))
         room.hangUp(iris)
     }
 
@@ -929,6 +995,7 @@ private final class ScriptedSession: AgentSession {
         }
         let (audio, finish) = AsyncStream<Void>.makeStream()
         room.playback = {
+            guard self.iris.replaying else { return }
             playing += 1
             for await _ in audio {}
         }
