@@ -7,12 +7,14 @@ import Observation
 import os
 
 extension Room {
-    func reply(in call: Call, to samples: [Float]) async {
+    func reply(in call: Call, to samples: [Float], _ utterance: Call.Utterance? = nil) async {
+        defer { settle(utterance, in: call) }
         let start = Self.clock.now
         let prompt: String
         do {
             prompt = try await transcribe(samples)
         } catch {
+            guard !Task.isCancelled else { return }
             report(in: call, .init(role: .problem, text: "Couldn't make out what you said: \(error.localizedDescription)"))
             call.state = .ready
             return
@@ -36,17 +38,22 @@ extension Room {
                 target.lines.append(.init(role: .info, text: phrase(.busy(agent: name), in: target)))
                 return
             }
+            // Now, not in its turn: `call` may end before that, and those opened for it too.
+            target.openedFor = nil
             target.state = .thinking
             target.turn = Task { await converse(in: target, prompt: rest, speech: samples.count, start: start) }
             return
         }
         // "Switch to Opus", "think harder": for Lair, not for the agent.
         if let command = VoiceCommand.parse(prompt, language: call.agent.spokenLanguage), command != .closeBox || call.box != nil {
+            call.openedFor = nil
             call.lines.append(.init(role: .you, text: prompt))
             await run(command, in: call)
             if call.inCall { call.state = .ready }
             return
         }
+        call.openedFor = nil
+        settle(utterance, in: call)
         await converse(in: call, prompt: prompt, speech: samples.count, start: start)
     }
 
@@ -89,6 +96,7 @@ extension Room {
         target.lines.append(.init(role: .info, text: from))
         // Heard in the source's voice, so the hand-off isn't a silence.
         if speech > 0 { announce(phrase(.askingAgent(target.agent.name), in: source), for: source) }
+        target.openedFor = nil
         target.state = .thinking
         let prompt = VoicePrompt.relay(relay.words, from: source.agent.name, asked: asked, answered: answered)
         let before = target.lines.count

@@ -38,13 +38,15 @@ private final class ScriptedSession: AgentSession {
     private(set) var isOpen = false
     private(set) var isCapturing = false
     var fails = false
+    /// What the next capture gives; nothing, as after a quick tap, unless set.
+    var recording: [Float] = []
     func open() throws {
         if fails { throw CocoaError(.featureUnsupported) }
         isOpen = true
     }
     func close() { (isOpen, isCapturing) = (false, false) }
     func startCapture() { isCapturing = true }
-    func stopCapture() -> [Float] { isCapturing = false; return [] }
+    func stopCapture() -> [Float] { isCapturing = false; return recording }
     func captured() -> [Float] { [] }
 }
 
@@ -223,6 +225,232 @@ private final class ScriptedSession: AgentSession {
         await room.converse(in: iris, prompt: "Hi", speech: 0, start: Room.clock.now)
         room.hangUp(atlas)
         #expect(iris.inCall && room.needsMicrophone)
+        room.hangUp(iris)
+    }
+
+    /// A press too short to send says nothing to it, so it's still the other agent's call.
+    @Test(.timeLimit(.minutes(1))) func aQuickTapOnTalkDoesntMakeItYours() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.pressTalk()
+        #expect(iris.state == .listening)
+        room.releaseTalk()
+        #expect(iris.state == .ready)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isOpen)
+    }
+
+    /// What you said is still being made out when the asker's call ends.
+    @Test(.timeLimit(.minutes(1))) func hangingUpTheAskerRightAfterYouTalkedKeepsTheOther() async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        let (heard, release) = AsyncStream<Void>.makeStream()
+        room.transcriber = { _ in
+            for await _ in heard {}
+            return "Hi"
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        room.hangUp(atlas)
+        #expect(iris.inCall && microphone.isOpen)
+        release.finish()
+        await iris.turn?.value
+        #expect(session.prompts.count == 1)
+        room.hangUp(iris)
+    }
+
+    enum AskerEnds: CaseIterable { case whileYouTalk, whileMadeOut, afterwards }
+
+    /// Noise long enough to send, but with no words in it, or that couldn't be made out: still the other agent's call.
+    @Test(.timeLimit(.minutes(1)), arguments: AskerEnds.allCases, [true, false])
+    func aRecordingWithoutWordsDoesntMakeItYours(_ ends: AskerEnds, _ fails: Bool) async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        let (heard, release) = AsyncStream<Void>.makeStream()
+        room.transcriber = { _ in
+            for await _ in heard {}
+            if fails { throw CocoaError(.featureUnsupported) }
+            return ""
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        if ends == .whileYouTalk { room.hangUp(atlas) }
+        #expect(iris.state == .listening)
+        room.releaseTalk()
+        if ends == .whileMadeOut { room.hangUp(atlas) }
+        #expect(iris.inCall)
+        release.finish()
+        await iris.turn?.value
+        if ends == .afterwards { room.hangUp(atlas) }
+        #expect(!iris.inCall && !microphone.isOpen && session.prompts.isEmpty)
+    }
+
+    /// To hang up on Atlas you look at it first, maybe still holding talk.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func switchingAgentsSendsWhatYouSaid(_ words: Bool) async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        room.transcriber = { _ in words ? "Hi" : "" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.focus(atlas)
+        #expect(iris.state == .thinking && !microphone.isCapturing)
+        room.toggle(atlas)
+        #expect(!atlas.inCall && iris.inCall)
+        await iris.turn?.value
+        #expect(session.prompts.count == (words ? 1 : 0) && iris.inCall == words && microphone.isOpen == words)
+        room.hangUp(iris)
+    }
+
+    /// Half a yes isn't one.
+    @Test(.timeLimit(.minutes(1))) func switchingAgentsDropsAnOKYouWereSaying() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        room.transcriber = { _ in "yes" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.focus(atlas)
+        #expect(iris.state == .waiting && iris.pendingApproval != nil && !microphone.isCapturing)
+        room.hangUp(iris)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aClickInTheBoxMakesItYoursAtOnce() async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        _ = room.open(Box(title: "Two ways", choices: ["Wait"]), from: "iris")
+        room.choose("Wait", in: iris)
+        room.hangUp(atlas)
+        #expect(iris.inCall)
+        await iris.turn?.value
+        #expect(session.prompts.count == 1)
+        room.hangUp(iris)
+    }
+
+    /// The click cuts off what you said before it was made out; that one ending must not take the click with it.
+    @Test(.timeLimit(.minutes(1))) func aClickInTheBoxReplacesWhatYouSaid() async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        _ = room.open(Box(title: "Two ways", choices: ["Wait"]), from: "iris")
+        let (heard, release) = AsyncStream<Void>.makeStream()
+        var transcribing = false
+        room.transcriber = { _ in
+            transcribing = true
+            for await _ in heard {}
+            return "Hi"
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        await wait { transcribing }
+        room.hangUp(atlas)
+        let first = iris.turn
+        room.choose("Wait", in: iris)
+        release.finish()
+        await first?.value
+        await iris.turn?.value
+        #expect(iris.inCall && session.prompts.count == 1 && session.prompts.first?.hasSuffix("Wait") == true)
+        room.hangUp(iris)
+    }
+
+    /// Said while looking at Iris, but for the one that asked it.
+    @Test(.timeLimit(.minutes(1)), arguments: ["Atlas, check the backups", "Ask Atlas to check the backups"])
+    func wordsForTheAskerDontMakeTheOtherYours(_ words: String) async {
+        let session = ScriptedSession(Self.quick)
+        await lookAtIrisOnceItAnswered(session)
+        atlas.turnID = nil
+        atlas.state = .ready
+        room.transcriber = { _ in words }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        await wait { !asker.prompts.isEmpty }
+        #expect(room.focusedID == "atlas" && iris.inCall && microphone.isOpen && session.prompts.isEmpty)
+        room.hangUp(atlas)
+        #expect(!iris.inCall && !microphone.isOpen)
+    }
+
+    /// The asker's call ended before Lair knew who your words were for: Iris ends unless they were for it.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        ("Sage, check the backups", false), ("Ask Sage to check the backups", false),
+        ("Sage, ask Iris how she is", true), ("Think harder", true),
+    ], [true, false])
+    func whoeverYourWordsAreForStays(_ said: (words: String, forIris: Bool), _ sageOpenedForIris: Bool) async {
+        let sage = room.calls[2], session = ScriptedSession { _, _ in }
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.connect(sage, to: session)
+        if sageOpenedForIris { sage.openedFor = "iris" }
+        let (heard, release) = AsyncStream<Void>.makeStream()
+        room.transcriber = { _ in
+            for await _ in heard {}
+            return said.words
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        room.hangUp(atlas)
+        #expect(iris.inCall)
+        let turn = iris.turn
+        release.finish()
+        await turn?.value
+        #expect(iris.inCall == said.forIris && iris.openedFor == nil && microphone.isOpen)
+        if !said.forIris {
+            await wait { !session.prompts.isEmpty || !sage.inCall }
+            #expect(sage.inCall && sage.openedFor == nil && room.focusedID == "sage")
+        }
+        room.hangUp(iris)
+        room.hangUp(sage)
+    }
+
+    /// Lair knows the words, but waits to learn whether Iris can ask by itself.
+    @Test(.timeLimit(.minutes(1))) func hangingUpTheAskerBeforeLairKnowsWhoAsksWaits() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        let sage = room.calls[2]
+        room.connect(sage, to: ScriptedSession { _, _ in })
+        let (known, release) = AsyncStream<Void>.makeStream()
+        iris.toolsKnown = Task { for await _ in known {} }
+        var heard = false
+        room.transcriber = { _ in
+            heard = true
+            return "Ask Sage to check the backups"
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        await wait { heard }
+        try? await Task.sleep(for: .milliseconds(20))
+        room.hangUp(atlas)
+        #expect(iris.inCall && iris.lines.allSatisfy { $0.role != .you })
+        let turn = iris.turn
+        release.finish()
+        await turn?.value
+        #expect(!iris.inCall && sage.inCall && room.focusedID == "sage")
+        room.hangUp(sage)
+    }
+
+    enum Heard: CaseIterable { case words, nothing, error }
+
+    /// Cutting in on your own words before they're made out: the new ones decide.
+    @Test(.timeLimit(.minutes(1)), arguments: Heard.allCases) func talkingAgainBeforeYouWereHeardDecides(_ heard: Heard) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession(Self.quick))
+        let (made, release) = AsyncStream<Void>.makeStream()
+        room.transcriber = { _ in
+            for await _ in made {}
+            if heard == .error { throw CocoaError(.featureUnsupported) }
+            return heard == .words ? "Hi" : ""
+        }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        room.releaseTalk()
+        room.hangUp(atlas)
+        let first = iris.turn
+        room.pressTalk()
+        #expect(iris.state == .listening)
+        await first?.value
+        #expect(iris.state == .listening && microphone.isOpen)
+        room.releaseTalk()
+        release.finish()
+        await iris.turn?.value
+        #expect(iris.inCall == (heard == .words) && microphone.isOpen == (heard == .words))
         room.hangUp(iris)
     }
 

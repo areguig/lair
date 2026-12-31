@@ -62,6 +62,8 @@ extension Room {
     private func answerBox(of call: Call, with words: String, _ end: VoicePrompt.BoxEnd) {
         guard call.inCall, call.box != nil, !call.awaitsYou else { return }
         dismissBox(of: call, end)
+        // Now, not in its turn: you may hang up on the one it was opened for before that.
+        call.openedFor = nil
         if call.state == .listening {
             answering = nil
             _ = try? microphone.stopCapture()

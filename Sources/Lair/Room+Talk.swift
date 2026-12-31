@@ -32,8 +32,8 @@ extension Room {
         guard call.state == .ready || call.state == .waiting else { return }
         if call.guest, call.question == nil { return show(hint: "\(call.agent.name) listens only when it asks you something.") }
         guard openMicrophone(for: call) else { return }
-        // You're talking to it, so it's your call now; an OK is still part of what the other agent asked.
-        if call.pendingApproval == nil { call.openedFor = nil }
+        // An OK is still part of what the other agent asked.
+        if !call.awaitsYou { call.utterance = .init(askerHungUp: call.utterance?.askerHungUp ?? false) }
         speaker?.play(.listening)
         microphone.startCapture()
         call.state = .listening
@@ -50,7 +50,7 @@ extension Room {
         let samples = (try? microphone.stopCapture()) ?? []
         guard samples.count >= minimumSpeech else {
             call.state = call.idle
-            return
+            return settle(call.utterance, in: call)
         }
         call.state = .thinking
         speaker?.play(.sent)
@@ -59,8 +59,17 @@ extension Room {
         } else if call.pendingApproval != nil {
             sendAnswer(samples, in: call)
         } else {
-            call.turn = Task { await reply(in: call, to: samples) }
+            let utterance = call.utterance
+            call.turn = Task { await reply(in: call, to: samples, utterance) }
         }
+    }
+
+    /// Lair knows who your words were for. A call they weren't for still belongs to the one it was opened for.
+    func settle(_ utterance: Call.Utterance?, in call: Call) {
+        // You may be talking again already.
+        guard let current = call.utterance, current.id == utterance?.id else { return }
+        call.utterance = nil
+        if current.askerHungUp, call.openedFor != nil { hangUp(call) } else { closeMicrophoneIfUnused() }
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {

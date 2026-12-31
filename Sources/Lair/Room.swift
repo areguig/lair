@@ -240,7 +240,10 @@ import os
         releaseHold()
         defer { replayUnheard(call) }
         if let previous = focused {
-            if previous.state == .listening {
+            // What you told it so far is sent; half an answer isn't.
+            if previous.state == .listening, answering == nil, !previous.awaitsYou {
+                releaseTalk()
+            } else if previous.state == .listening {
                 _ = try? microphone.stopCapture()
                 previous.state = previous.idle
             }
@@ -367,8 +370,10 @@ import os
     func hangUp(_ call: Call) {
         stopAllColleagues(of: call)
         // Cleared first: two calls can each have been opened for the other.
-        (call.askedBy, call.openedFor) = (nil, nil)
-        for opened in calls where opened.openedFor == call.id { hangUp(opened) }
+        (call.askedBy, call.openedFor, call.utterance) = (nil, nil, nil)
+        for opened in calls where opened.openedFor == call.id {
+            if opened.utterance != nil { opened.utterance?.askerHungUp = true } else { hangUp(opened) }
+        }
         callLink?.revoke(call.id)
         call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
@@ -446,7 +451,7 @@ import os
 
     /// Guests hold no call of their own: the microphone is only needed for a question, or for a call you're in.
     var needsMicrophone: Bool {
-        calls.contains { $0.visitor != nil ? $0.question != nil : $0.inCall && $0.openedFor == nil }
+        calls.contains { $0.visitor != nil ? $0.question != nil : $0.inCall && ($0.openedFor == nil || $0.utterance != nil) }
     }
 
     func closeMicrophoneIfUnused() {

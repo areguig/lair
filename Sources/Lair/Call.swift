@@ -58,9 +58,16 @@ import os
     /// Another agent's turn that this call is answering a question for: it isn't heard, the asker tells you.
     struct AskedBy: Equatable { let callID: String, turnID: UUID }
     @ObservationIgnored var askedBy: AskedBy?
-    /// The call this one was opened to answer: it never holds the microphone, and ends with that call. Nil once you
-    /// talk to it yourself.
+    /// The call this one was opened to answer: it only holds the microphone while you talk, and ends with that call. Nil
+    /// once you've said something to it yourself.
     @ObservationIgnored var openedFor: String?
+    /// What you're saying in this call, from pressing talk until Lair knows who it's for.
+    struct Utterance {
+        let id = UUID()
+        /// You hung up on the call this one was opened for meanwhile: this one ends too, unless the words are for it.
+        var askerHungUp = false
+    }
+    @ObservationIgnored var utterance: Utterance?
     /// Who you were talking to when this call needed your OK for another agent's question.
     @ObservationIgnored var focusBackTo: String?
     /// Model and thinking level, once the agent says.
