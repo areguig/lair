@@ -142,6 +142,8 @@ import os
     /// Paused on something only you can give: an OK, or a guest's answer.
     var awaitsYou: Bool { pendingApproval != nil || questionText != nil }
     var idle: State { awaitsYou ? .waiting : .ready }
+    /// Where it is once its voice is cut off: a running turn goes on.
+    var silenced: State { turnID == nil || awaitsYou ? idle : .thinking }
 
     init(agent: AgentConfig) {
         self.agent = agent

@@ -254,7 +254,7 @@ import os
             }
             if previous.state == .speaking {
                 stopSpeaking()
-                previous.state = previous.awaitsYou ? .waiting : .thinking
+                previous.state = previous.silenced
             }
         }
         focusedID = call.id
@@ -439,7 +439,7 @@ import os
         guard on else { return }
         stopSpeaking()
         for call in calls where call.state == .speaking {
-            call.state = call.awaitsYou ? .waiting : call.turnID == nil ? .ready : .thinking
+            call.state = call.silenced
         }
     }
 

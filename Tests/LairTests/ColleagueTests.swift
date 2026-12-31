@@ -722,6 +722,16 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// It's only at work if a turn is running; what you missed can be heard between turns.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func lookingAwayWhileItSpeaksLeavesItAsItWas(_ midTurn: Bool) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        iris.turnID = midTurn ? UUID() : nil
+        iris.state = .speaking
+        room.focus(atlas)
+        #expect(iris.state == (midTurn ? .thinking : .ready))
+        room.hangUp(iris)
+    }
+
     @Test(.timeLimit(.minutes(1))) func talkingWithoutAWorkingMicrophoneDoesntMakeItYours() async {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
         microphone.fails = true
