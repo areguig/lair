@@ -16,6 +16,8 @@ extension Room {
     /// switch to them.
     func say(_ sentence: String, in call: Call) async throws -> Bool {
         guard canSay(sentence) else { return false }
+        // After what it's still catching you up on.
+        await call.replay?.value
         if try await speak(sentence, in: call) { return true }
         if call.inCall, call.id != focusedID, !silent, !Task.isCancelled { call.unheard.append(sentence) }
         return false
@@ -79,8 +81,9 @@ extension Room {
             guard !Task.isCancelled else { return }
             call.replay = nil
             guard call.id == focusedID else { return }
-            if call.state == .speaking { call.state = call.idle }
-            listenForAnswer(in: call)
+            if call.state == .speaking { call.state = call.silenced }
+            // Not while its turn runs on, as after an OK you clicked.
+            if call.turnID == nil || call.awaitsYou { listenForAnswer(in: call) }
         }
     }
 
@@ -98,6 +101,17 @@ extension Room {
     func dropUnheard(of call: Call, finishingEarlierWords: Bool = false) {
         pauseReplay(of: call, finishingEarlierWords: finishingEarlierWords)
         call.unheard = []
+    }
+
+    /// You answered: the question isn't said any more, while what was queued ahead of it still is.
+    func dropQuestion(of call: Call) {
+        if call.replay != nil, let question = call.questionSpoken,
+           let index = call.unheard.lastIndex(of: question), index > 0 {
+            call.unheard.remove(at: index)
+        } else {
+            dropUnheard(of: call, finishingEarlierWords: true)
+        }
+        call.questionSpoken = nil
     }
 
     /// Until everything queued has been heard or cut off.

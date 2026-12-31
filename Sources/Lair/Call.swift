@@ -133,6 +133,8 @@ import os
     /// A guest's question waiting for your answer, with what it asked and until when it waits.
     @ObservationIgnored var question: CheckedContinuation<String?, Never>?
     var questionText: String?
+    /// The question or request for an OK as it's said, in `unheard` until you've heard it.
+    @ObservationIgnored var questionSpoken: String?
     /// The options it offered, shown as buttons; empty for an open question.
     var questionChoices: [String] = []
     var questionSince: Date?

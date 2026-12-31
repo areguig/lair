@@ -286,7 +286,9 @@ extension Room {
             return
         }
         call.state = .waiting
-        call.unheard.append(phrase(question(for: request, in: call), in: call))
+        let aloud = phrase(question(for: request, in: call), in: call)
+        call.questionSpoken = aloud
+        call.unheard.append(aloud)
         replayUnheard(call)
         await call.replay?.value
     }
@@ -300,7 +302,7 @@ extension Room {
     /// The first answer wins, whether it comes by voice, the panel or the notification.
     func answer(_ call: Call, decision: ApprovalDecision) {
         guard let request = call.pendingApproval else { return }
-        dropUnheard(of: call, finishingEarlierWords: true)
+        dropQuestion(of: call)
         call.pendingApproval = nil
         notifier.remove(request.id)
         // Clicked while Lair was listening for it: what you were saying isn't for the next request.

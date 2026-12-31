@@ -99,7 +99,8 @@ extension Room {
             // Without a word from you, a question you haven't heard to the end is asked again.
             if !heard.isEmpty || call.unheard.isEmpty {
                 if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
-                call.unheard = [phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call)]
+                let again = phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call)
+                (call.questionSpoken, call.unheard) = (again, [again])
             }
             call.state = .waiting
             replayUnheard(call)
@@ -115,6 +116,8 @@ extension Room {
     /// Opening only after the voice has finished keeps the agent from hearing itself.
     @discardableResult func listenForAnswer(in call: Call) -> Task<Void, Never>? {
         guard listensForAnswers, !silent else { return nil }
+        // A guest only hears an answer to what it asked.
+        guard !call.guest || call.awaitsYou else { return nil }
         // A call opened for another agent only needs your OK, until you talk to it yourself.
         guard call.openedFor == nil || call.pendingApproval != nil else { return nil }
         if let listener {

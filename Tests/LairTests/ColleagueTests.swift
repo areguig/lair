@@ -712,6 +712,51 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// News queued before the OK is still said after your click, ahead of what the turn says next.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func clickingAnOKLetsTheNewsFinish(_ saysMore: Bool) async throws {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        let session = ScriptedSession { _, turn in turn.yield(.approval(request)) }
+        await lookAtIrisOnceItAnswered(session)
+        // Yours, so it would listen for your reply once its turn is over.
+        iris.openedFor = nil
+        var made: [String] = [], held = false
+        room.synthesizer = {
+            made.append($0)
+            return []
+        }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        room.playback = {
+            guard self.iris.replaying else { return }
+            held = true
+            for await _ in audio {}
+        }
+        room.focus(atlas)
+        room.hear(try session.ask("News"), from: iris)
+        await wait { iris.state == .waiting }
+        iris.unheard = ["Done.", "All of it."]
+        iris.unheard.append(room.phrase(room.question(for: request, in: iris), in: iris))
+        iris.questionSpoken = iris.unheard.last
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        room.focus(iris)
+        await wait { held }
+        room.speaking = "Done."
+        let replay = iris.replay
+        room.answer(iris, decision: .allowOnce)
+        #expect(room.speaking == "Done." && iris.replay != nil)
+        if saysMore { session.say("Building now. ") }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(made == ["Done."])
+        finish.finish()
+        await replay?.value
+        let expected = ["Done.", "All of it."] + (saysMore ? ["Building now."] : [])
+        await wait { made.count == expected.count }
+        #expect(made == expected && listens == 0 && iris.turnID != nil)
+        #expect(iris.state == (saysMore ? .speaking : .thinking))
+        room.hangUp(iris)
+    }
+
     /// You're back on Iris, which is about to ask for the OK you missed, and you click it.
     @Test(.timeLimit(.minutes(1))) func anOKClickedBeforeItsHeardIsntAskedFor() async {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })

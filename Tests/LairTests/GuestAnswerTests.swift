@@ -209,6 +209,44 @@ import Testing
         #expect(await answer.value == "Red")
     }
 
+    /// The news queued before the question is still said when you click the answer; the question isn't.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aClickedAnswerLetsTheNewsFinish(_ playing: Bool) async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let microphone = FakeMicrophone()
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: microphone)
+        room.readiness = .ready
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        room.focus(room.calls[0])
+        call.unheard = ["Done."]
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made: [String] = [], held = false
+        room.synthesizer = {
+            made.append($0)
+            if !playing { for await _ in audio {} }
+            return []
+        }
+        room.playback = {
+            guard call.replaying else { return }
+            held = true
+            for await _ in audio {}
+        }
+        let answer = Task { await room.guestAsks("Which one?", from: guest) }
+        while playing ? !held : made.isEmpty, !Task.isCancelled { await Task.yield() }
+        room.speaking = "Done."
+        let replay = call.replay
+        room.answerQuestion(of: call, with: "Red")
+        #expect(room.speaking == "Done." && call.replay != nil)
+        finish.finish()
+        await replay?.value
+        #expect(await answer.value == "Red")
+        #expect(made == ["Done."] && call.unheard.isEmpty && call.state == .ready)
+        #expect(listens == 0 && !microphone.isCapturing)
+    }
+
     /// It leaves, or you dismiss it, while it's asking or catching you up: its voice goes with it.
     @Test(.timeLimit(.minutes(1)), arguments: [true, false], [true, false]) func aGuestThatGoesStopsTalking(_ dismissed: Bool, _ asking: Bool) async {
         let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
