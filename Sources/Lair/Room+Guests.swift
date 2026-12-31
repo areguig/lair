@@ -97,8 +97,8 @@ extension Room {
     func guestAsks(_ question: String, choices: [String] = [], from guest: Guest) async -> String? {
         let call = call(for: guest)
         guard readiness == .ready, call.question == nil else { return nil }
-        while calls.contains(where: { $0.question != nil }) || focused?.state == .speaking || focused?.state == .listening
-                || answering != nil {
+        while calls.contains(where: { $0.question != nil }) || focused?.state == .speaking || focused?.replay != nil
+                || focused?.state == .listening || answering != nil {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, call.visitor?.id == guest.id, calls.contains(where: { $0 === call }) else { return nil }
         }

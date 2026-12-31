@@ -620,7 +620,7 @@ private final class ScriptedSession: AgentSession {
         let session = ScriptedSession { _, turn in turn.yield(.approval(request)) }
         await lookAtIrisOnceItAnswered(session)
         room.hear(try session.ask("News"), from: iris)
-        await wait { iris.state == .waiting }
+        await wait { iris.state == .waiting && iris.replay == nil }
         room.listensForAnswers = true
         let (ready, release) = AsyncStream<Void>.makeStream()
         room.detectorMaker = {
@@ -727,6 +727,144 @@ private final class ScriptedSession: AgentSession {
         await iris.replay?.value
         #expect(made.count(where: { $0 == "One." }) == (words.isEmpty ? 2 : 1) && iris.unheard.isEmpty)
         #expect(room.focusedID == (words.isEmpty ? iris.id : atlas.id))
+        room.hangUp(iris)
+    }
+
+    enum CutOff: CaseIterable { case answered, quickTap, lookedAway }
+
+    /// Talk works while a missed question is being heard, and one you cut off without a word is asked again.
+    @Test(.timeLimit(.minutes(1)), arguments: CutOff.allCases) func talkingOverAMissedOKAnswersIt(_ cutOff: CutOff) async {
+        let session = ScriptedSession { _, _ in }
+        await lookAtIrisOnceItAnswered(session)
+        room.focus(atlas)
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        iris.unheard = ["Can I run make?"]
+        // Another one waits too: talk is for the one you're hearing.
+        room.calls[2].state = .waiting
+        room.transcriber = { _ in "yes" }
+        microphone.recording = cutOff == .quickTap ? [] : Array(repeating: 0, count: 16_000)
+        var made = 0, playing = 0
+        room.synthesizer = { _ in
+            made += 1
+            return []
+        }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        room.playback = {
+            playing += 1
+            for await _ in audio {}
+        }
+        room.focus(iris)
+        await wait { playing == 1 }
+        room.speaking = "Can I run make?"
+        if cutOff == .lookedAway {
+            room.focus(atlas)
+            room.focus(iris)
+        } else {
+            room.pressTalk()
+            #expect(room.focusedID == iris.id && iris.state == .listening && microphone.isCapturing)
+            room.releaseTalk()
+        }
+        #expect(room.speaking == nil && !microphone.isCapturing)
+        if cutOff == .answered { await wait { !session.answers.isEmpty } } else { await wait { playing == 2 } }
+        finish.finish()
+        await iris.replay?.value
+        #expect(made == (cutOff == .answered ? 1 : 2) && iris.unheard.isEmpty)
+        #expect(session.answers == (cutOff == .answered ? ["r: allowOnce"] : []))
+        room.hangUp(iris)
+    }
+
+    /// Its turn asks for an OK, and you answer before the question's audio is ready.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func answeringBeforeAnOKIsHeardKeepsYourAnswer(_ lookAway: Bool) async {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        let session = ScriptedSession { _, turn in
+            turn.yield(.text("I looked. "))
+            turn.yield(.approval(request))
+        }
+        await lookAtIrisOnceItAnswered(session)
+        room.transcriber = { _ in "Build it" }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made: [String] = []
+        room.synthesizer = {
+            made.append($0)
+            if made.count > 1 { for await _ in audio {} }
+            return []
+        }
+        iris.turn = Task { await room.reply(in: iris, to: []) }
+        await wait { made.count == 2 }
+        let question = iris.replay
+        if lookAway { room.focus(atlas) }
+        room.transcriber = { _ in "yes" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.pressTalk()
+        finish.finish()
+        await question?.value
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(room.focusedID == iris.id && iris.state == .listening && microphone.isCapturing)
+        room.releaseTalk()
+        #expect(!microphone.isCapturing)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(session.answers == ["r: allowOnce"] && iris.pendingApproval == nil)
+        room.hangUp(iris)
+    }
+
+    /// Lair didn't get a yes or a no and says so; you can answer over that too.
+    @Test(.timeLimit(.minutes(1))) func anUnclearAnswerCanBeGivenAgainRightAway() async {
+        let session = ScriptedSession { _, _ in }
+        await lookAtIrisOnceItAnswered(session)
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        var heard = "Hmm"
+        room.transcriber = { _ in heard }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var making = false
+        room.synthesizer = { _ in
+            making = true
+            for await _ in audio {}
+            return []
+        }
+        room.pressTalk()
+        room.releaseTalk()
+        await wait { making }
+        let replay = iris.replay
+        heard = "yes"
+        room.pressTalk()
+        finish.finish()
+        await replay?.value
+        #expect(iris.state == .listening && microphone.isCapturing)
+        room.releaseTalk()
+        await wait { !session.answers.isEmpty }
+        #expect(session.answers == ["r: allowOnce"] && iris.unheard.isEmpty)
+        room.hangUp(iris)
+    }
+
+    /// What you missed is said again from the sentence you cut off, unless you said something.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aSentenceYouCutOffIsSaidAgainUnlessYouSpoke(_ quickTap: Bool) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.unheard = ["One.", "Two."]
+        room.transcriber = { _ in "Build it" }
+        microphone.recording = quickTap ? [] : Array(repeating: 0, count: 16_000)
+        var made: [String] = [], playing = 0
+        room.synthesizer = {
+            made.append($0)
+            return []
+        }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        room.playback = {
+            playing += 1
+            for await _ in audio {}
+        }
+        room.focus(iris)
+        await wait { playing == 1 }
+        #expect(iris.state == .speaking)
+        room.pressTalk()
+        room.releaseTalk()
+        if quickTap { await wait { playing == 2 } } else { await wait { iris.turnID != nil } }
+        finish.finish()
+        await iris.replay?.value
+        #expect(made == (quickTap ? ["One.", "One.", "Two."] : ["One."]) && iris.unheard.isEmpty)
         room.hangUp(iris)
     }
 

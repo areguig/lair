@@ -34,7 +34,8 @@ extension Room {
         // Hung up or talked over while the sentence was being synthesized: `.speaking` would undo that.
         // Focus may have moved too.
         guard call.inCall, call.state != .listening, !silent, !Task.isCancelled, call.id == focusedID else { return false }
-        call.state = .speaking
+        // You can answer a question while it's being asked.
+        call.state = call.awaitsYou ? .waiting : .speaking
         speaker?.enqueue(samples) { [weak self, weak call] in
             if let self, let call, call.id == self.focusedID, call.state == .speaking { self.speaking = sentence }
         }
@@ -63,12 +64,13 @@ extension Room {
         // The one under way says what was added too.
         guard !call.unheard.isEmpty, call.replay == nil else { return }
         call.replay = Task {
-            // One at a time: each stays in `unheard` until it plays, so talking or looking away loses none.
+            // One at a time: each stays in `unheard` until you've heard it all, so talking or looking away loses none.
             while !Task.isCancelled, call.id == focusedID, let sentence = call.unheard.first {
                 _ = try? await speak(sentence, in: call)
                 guard !Task.isCancelled, call.id == focusedID, call.state != .listening else { break }
+                await waitUntilSpoken()
+                guard !Task.isCancelled, call.id == focusedID else { break }
                 call.unheard.removeFirst()
-                await speaker?.waitUntilDone()
             }
             guard !Task.isCancelled else { return }
             call.replay = nil
@@ -78,9 +80,21 @@ extension Room {
         }
     }
 
+    /// Cuts off what it's catching you up on or asking; the sentence you didn't hear to the end stays in `unheard`.
+    func pauseReplay(of call: Call) {
+        guard call.replay != nil else { return }
+        call.pauseReplay()
+        stopSpeaking()
+    }
+
+    /// Until everything queued has been heard or cut off.
+    func waitUntilSpoken() async {
+        if let playback { await playback() } else { await speaker?.waitUntilDone() }
+    }
+
     /// Until the focused agent has stopped talking and you've stopped answering.
     func waitForTheFloor() async {
-        while let current = focused, current.state == .speaking || current.state == .listening || answering != nil {
+        while let current = focused, current.state == .speaking || current.replay != nil || current.state == .listening || answering != nil {
             try? await Task.sleep(for: .milliseconds(300))
         }
     }

@@ -230,7 +230,7 @@ extension Room {
             }
             if unheard { return }
             if call.id == focusedID {
-                await speaker?.waitUntilDone()
+                await waitUntilSpoken()
                 if answered, !typed { listenAfter = true }
                 if silent, answered { readAfter = call.lines.last { $0.role == .agent && !$0.text.isEmpty }?.text }
             } else if !Task.isCancelled {
@@ -283,10 +283,10 @@ extension Room {
             call.saidNeedsOK = true
             return
         }
-        _ = try await say(phrase(question(for: request, in: call), in: call), in: call)
-        if call.pendingApproval?.id == request.id { call.state = .waiting }
-        await speaker?.waitUntilDone()
-        if call.pendingApproval?.id == request.id { listenForAnswer(in: call) }
+        call.state = .waiting
+        call.unheard.append(phrase(question(for: request, in: call), in: call))
+        replayUnheard(call)
+        await call.replay?.value
     }
 
     /// The same kind of action again in a turn is only "And another?"; a new kind is always named.

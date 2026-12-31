@@ -59,6 +59,8 @@ import os
     @ObservationIgnored var transcriber: (([Float]) async throws -> String)?
     /// Makes a sentence's audio in place of `voice`, so tests can hold it.
     @ObservationIgnored var synthesizer: ((String) async throws -> [Float])?
+    /// Lasts as long as what's playing in place of `speaker`, so tests can hold it.
+    @ObservationIgnored var playback: (() async -> Void)?
     /// Listens for your reply in place of the microphone, so tests can tell when it would open.
     @ObservationIgnored var listener: ((Call) -> Void)?
     /// Readies the voice detector in place of `voice`, so tests can hold it.
@@ -252,6 +254,7 @@ import os
                 previous.state = previous.idle
                 closeMicrophoneIfUnused()
             }
+            pauseReplay(of: previous)
             if previous.state == .speaking {
                 stopSpeaking()
                 previous.state = previous.silenced
@@ -382,6 +385,7 @@ import os
         }
         callLink?.revoke(call.id)
         call.approvalsWaiting = []
+        pauseReplay(of: call)
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []

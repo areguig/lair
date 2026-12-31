@@ -34,7 +34,7 @@ extension Room {
         guard openMicrophone(for: call) else { return }
         // An OK is still part of what the other agent asked.
         if !call.awaitsYou { call.utterance = .init(askerHungUp: call.utterance?.askerHungUp ?? false) }
-        call.pauseReplay()
+        pauseReplay(of: call)
         speaker?.play(.listening)
         microphone.startCapture()
         call.state = .listening
@@ -96,17 +96,14 @@ extension Room {
             allowAll(call)
         } else if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
             answer(call, decision: decision)
-        } else if heard.isEmpty, !call.unheard.isEmpty {
-            // You haven't heard the question yet.
+        } else {
+            // Without a word from you, a question you haven't heard to the end is asked again.
+            if !heard.isEmpty || call.unheard.isEmpty {
+                if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
+                call.unheard = [phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call)]
+            }
             call.state = .waiting
             replayUnheard(call)
-        } else {
-            if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
-            _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call), in: call)
-            guard stillAsking() else { return }
-            call.state = .waiting
-            await speaker?.waitUntilDone()
-            if stillAsking() { listenForAnswer(in: call) }
         }
     }
 
