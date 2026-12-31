@@ -165,7 +165,10 @@ extension Room {
     func hearReply(in call: Call, from samples: [Float]) async {
         let heard = (try? await transcribe(samples)) ?? ""
         guard call.question != nil else { return }
-        if heard.isEmpty { return call.state = .waiting }
+        if heard.isEmpty {
+            call.state = .waiting
+            return replayUnheard(call)
+        }
         resolveQuestion(of: call, with: heard)
     }
 

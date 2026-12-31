@@ -34,7 +34,7 @@ extension Room {
         guard openMicrophone(for: call) else { return }
         // An OK is still part of what the other agent asked.
         if !call.awaitsYou { call.utterance = .init(askerHungUp: call.utterance?.askerHungUp ?? false) }
-        call.dropUnheard()
+        call.pauseReplay()
         speaker?.play(.listening)
         microphone.startCapture()
         call.state = .listening
@@ -52,7 +52,8 @@ extension Room {
         let samples = (try? microphone.stopCapture()) ?? []
         guard samples.count >= minimumSpeech else {
             call.state = call.idle
-            return settle(call.utterance, in: call)
+            settle(call.utterance, in: call)
+            return replayUnheard(call)
         }
         call.state = .thinking
         speaker?.play(.sent)
@@ -95,6 +96,10 @@ extension Room {
             allowAll(call)
         } else if let decision = SpokenAnswer.parse(heard, language: call.agent.spokenLanguage) {
             answer(call, decision: decision)
+        } else if heard.isEmpty, !call.unheard.isEmpty {
+            // You haven't heard the question yet.
+            call.state = .waiting
+            replayUnheard(call)
         } else {
             if silent { show(hint: "Didn't catch that; say yes or no, or use the buttons.") }
             _ = try? await say(phrase(.sayYesOrNo(canAlwaysAllow: request.canAlwaysAllow), in: call), in: call)

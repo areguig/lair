@@ -12,23 +12,28 @@ extension Room {
         phrase.text(in: call.agent.spokenLanguage)
     }
 
+    /// Returns whether the sentence was queued for playback; only the focused agent is heard, the others once you
+    /// switch to them.
     func say(_ sentence: String, in call: Call) async throws -> Bool {
+        guard canSay(sentence) else { return false }
+        if try await speak(sentence, in: call) { return true }
+        if call.inCall, call.id != focusedID, !silent, !Task.isCancelled { call.unheard.append(sentence) }
+        return false
+    }
+
+    private func canSay(_ sentence: String) -> Bool {
+        !silent && !Speakable.text(sentence).isEmpty && (speaker != nil || synthesizer != nil)
+    }
+
+    private func speak(_ sentence: String, in call: Call) async throws -> Bool {
+        guard canSay(sentence), call.id == focusedID else { return false }
         let text = Speakable.text(sentence)
-        guard !silent, !text.isEmpty, speaker != nil || synthesizer != nil else { return false }
-        guard call.id == focusedID else {
-            call.unheard.append(sentence)
-            return false
-        }
         let samples = if let synthesizer { try await synthesizer(text) } else {
             try await voice.speech(for: text, voice: call.agent.voice, language: call.agent.spokenLanguage)
         }
         // Hung up or talked over while the sentence was being synthesized: `.speaking` would undo that.
-        guard call.inCall, call.state != .listening, !silent, !Task.isCancelled else { return false }
-        // Focus may have moved while the sentence was being synthesized.
-        guard call.id == focusedID else {
-            call.unheard.append(sentence)
-            return false
-        }
+        // Focus may have moved too.
+        guard call.inCall, call.state != .listening, !silent, !Task.isCancelled, call.id == focusedID else { return false }
         call.state = .speaking
         speaker?.enqueue(samples) { [weak self, weak call] in
             if let self, let call, call.id == self.focusedID, call.state == .speaking { self.speaking = sentence }
@@ -47,23 +52,22 @@ extension Room {
         }
     }
 
-    /// Returns whether the sentence was queued for playback; only the focused agent is heard.
     /// Speaks what the agent said in the background, once you switch to it and it isn't mid-turn.
     func replayUnheard(_ call: Call) {
-        guard !silent else { return call.unheard = [] }
-        guard !call.unheard.isEmpty, call.state == .ready || call.state == .waiting else {
+        guard !silent else { return call.dropUnheard() }
+        guard call.state == .ready || call.state == .waiting else {
             // Mid-turn, it speaks from here on; the earlier part stays in the transcript.
-            if call.inCall, call.state != .ready, call.state != .waiting { call.unheard = [] }
+            if call.turnID != nil, !call.awaitsYou { call.dropUnheard() }
             return
         }
         // The one under way says what was added too.
-        guard call.replay == nil else { return }
+        guard !call.unheard.isEmpty, call.replay == nil else { return }
         call.replay = Task {
-            while call.id == focusedID, !call.unheard.isEmpty, !Task.isCancelled {
-                let sentences = call.unheard
-                call.unheard = []
-                // Once you look away, `say` keeps the rest for later.
-                for sentence in sentences where !Task.isCancelled { _ = try? await say(sentence, in: call) }
+            // One at a time: each stays in `unheard` until it plays, so talking or looking away loses none.
+            while !Task.isCancelled, call.id == focusedID, let sentence = call.unheard.first {
+                _ = try? await speak(sentence, in: call)
+                guard !Task.isCancelled, call.id == focusedID, call.state != .listening else { break }
+                call.unheard.removeFirst()
                 await speaker?.waitUntilDone()
             }
             guard !Task.isCancelled else { return }

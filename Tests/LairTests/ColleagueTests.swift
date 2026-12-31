@@ -677,6 +677,83 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// You press talk before the OK you missed is asked for, and say nothing.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func anOKIsStillAskedForAfterTalkingWithoutWords(_ quickTap: Bool) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+        iris.state = .waiting
+        iris.unheard = ["Can I run make?"]
+        room.transcriber = { _ in "" }
+        microphone.recording = quickTap ? [] : Array(repeating: 0, count: 16_000)
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made: [String] = []
+        room.synthesizer = {
+            made.append($0)
+            for await _ in audio {}
+            return []
+        }
+        room.focus(iris)
+        await wait { made.count == 1 }
+        room.pressTalk()
+        room.releaseTalk()
+        finish.finish()
+        await wait { made.count == 2 && iris.replay == nil }
+        #expect(made == ["Can I run make?", "Can I run make?"] && iris.state == .waiting && iris.unheard.isEmpty)
+        room.hangUp(iris)
+    }
+
+    /// What you missed goes on if you said nothing, and stops once you did, even to another agent.
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "Atlas, check the backups"]) func whatYouMissedGoesOnUnlessYouSpoke(_ words: String) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.unheard = ["One."]
+        room.transcriber = { _ in words }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made: [String] = []
+        room.synthesizer = {
+            made.append($0)
+            for await _ in audio {}
+            return []
+        }
+        room.focus(iris)
+        await wait { made.count == 1 }
+        room.pressTalk()
+        room.releaseTalk()
+        let turn = iris.turn
+        finish.finish()
+        await turn?.value
+        await iris.replay?.value
+        #expect(made.count(where: { $0 == "One." }) == (words.isEmpty ? 2 : 1) && iris.unheard.isEmpty)
+        #expect(room.focusedID == (words.isEmpty ? iris.id : atlas.id))
+        room.hangUp(iris)
+    }
+
+    /// Going silent and looking away and back clears what's being said, while its audio is still being made.
+    @Test(.timeLimit(.minutes(1))) func goingSilentDropsWhatYouMissed() async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        room.focus(atlas)
+        iris.unheard = ["One."]
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var making = false
+        room.synthesizer = { _ in
+            making = true
+            for await _ in audio {}
+            return []
+        }
+        room.focus(iris)
+        await wait { making }
+        let replay = iris.replay
+        room.setSilent(true)
+        room.focus(atlas)
+        room.focus(iris)
+        finish.finish()
+        await replay?.value
+        #expect(iris.unheard.isEmpty && iris.replay == nil && iris.state == .ready)
+        room.hangUp(iris)
+    }
+
     @Test(.timeLimit(.minutes(1))) func whatItSaysDoesntTakeOverYourRecording() async throws {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
         room.synthesizer = { _ in

@@ -17,13 +17,14 @@ extension Room {
             guard !Task.isCancelled else { return }
             report(in: call, .init(role: .problem, text: "Couldn't make out what you said: \(error.localizedDescription)"))
             call.state = .ready
-            return
+            return replayUnheard(call)
         }
         guard !Task.isCancelled else { return }
         guard !prompt.isEmpty else {
             call.state = .ready
-            return
+            return replayUnheard(call)
         }
+        call.dropUnheard()
         guard await knowsWhoAsks(prompt, in: call) else { return }
         if pass(prompt, from: call, speech: samples.count, start: start) { return }
         // "Echo, …" while talking to Claude goes to Echo.

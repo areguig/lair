@@ -130,6 +130,54 @@ import Testing
         #expect(await answer.value == "Red")
     }
 
+    enum Unsaid: CaseIterable { case quickTap, noWords, lookedAwayMeanwhile }
+
+    /// You pressed talk before hearing it all, but said nothing: what's left is still asked, and only that.
+    @Test(.timeLimit(.minutes(1)), arguments: Unsaid.allCases, [true, false])
+    func talkingWithoutWordsStillAsksTheQuestion(_ unsaid: Unsaid, _ newsFirst: Bool) async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let microphone = FakeMicrophone()
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: microphone)
+        room.readiness = .ready
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        let (words, transcribed) = AsyncStream<Void>.makeStream()
+        room.transcriber = { _ in
+            for await _ in words {}
+            return ""
+        }
+        if unsaid != .quickTap { microphone.recording = Array(repeating: 0, count: 16_000) }
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        room.focus(room.calls[0])
+        if newsFirst { call.unheard = ["Done."] }
+        var made: [String] = []
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        // The question is held until you've let go; the news before it is heard.
+        room.synthesizer = {
+            made.append($0)
+            if $0 != "Done." { for await _ in audio {} }
+            return []
+        }
+        let answer = Task { await room.guestAsks("Which one?", from: guest) }
+        while made.last?.contains("Which one?") != true, !Task.isCancelled { await Task.yield() }
+        room.pressTalk()
+        #expect(call.state == .listening)
+        room.releaseTalk()
+        if unsaid == .lookedAwayMeanwhile {
+            room.focus(room.calls[0])
+            room.focus(call)
+        }
+        transcribed.finish()
+        finish.finish()
+        while listens == 0, !Task.isCancelled { await Task.yield() }
+        #expect(made.filter { $0.contains("Which one?") }.count == 2 && made.count(where: { $0 == "Done." }) == (newsFirst ? 1 : 0))
+        #expect(call.state == .waiting && call.unheard.isEmpty && listens == 1 && !microphone.isCapturing)
+        room.answerQuestion(of: call, with: "Red")
+        #expect(await answer.value == "Red")
+    }
+
     /// News you missed comes first, then the question, and talking stops both.
     @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aQuestionFollowsWhatYouMissed(_ talk: Bool) async {
         let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")

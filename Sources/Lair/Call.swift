@@ -152,10 +152,16 @@ import os
     var id: String { agent.id }
     var inCall: Bool { state != .offline }
 
+    /// You're talking: what it hadn't said yet waits until Lair knows you said something.
+    func pauseReplay() {
+        replay?.cancel()
+        replay = nil
+    }
+
     /// You answered, or it moved on: what it hadn't said yet stays in the transcript.
     func dropUnheard() {
-        replay?.cancel()
-        (replay, unheard) = (nil, [])
+        pauseReplay()
+        unheard = []
     }
 
     /// Readies the next session: going on with a conversation keeps the model and thinking level it had.
