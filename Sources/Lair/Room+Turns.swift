@@ -219,6 +219,8 @@ extension Room {
                 case .approval(let request):
                     try await deliver(stream.finish(), to: answer)
                     answer = nil
+                    // You may have cut in while its last words were being made: there's nothing to ask any more.
+                    guard !Task.isCancelled, call.turnID == turnID else { return }
                     try await ask(call, to: request)
                 }
             }

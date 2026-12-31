@@ -808,6 +808,32 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// You cut in while the words before its request are being made.
+    @Test(.timeLimit(.minutes(1))) func aTurnYouCutOffDoesntAskForAnOK() async {
+        let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, turn in
+            turn.yield(.text("I looked"))
+            turn.yield(.approval(request))
+        })
+        room.transcriber = { _ in "Build it" }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var making = false
+        room.synthesizer = { _ in
+            making = true
+            for await _ in audio {}
+            return []
+        }
+        iris.state = .thinking
+        let turn = Task { await room.reply(in: iris, to: []) }
+        iris.turn = turn
+        await wait { making }
+        room.pressTalk()
+        finish.finish()
+        await turn.value
+        #expect(iris.pendingApproval == nil && iris.state == .listening && microphone.isCapturing)
+        room.hangUp(iris)
+    }
+
     /// Lair didn't get a yes or a no and says so; you can answer over that too.
     @Test(.timeLimit(.minutes(1))) func anUnclearAnswerCanBeGivenAgainRightAway() async {
         let session = ScriptedSession { _, _ in }
