@@ -55,10 +55,10 @@ extension Room {
 
     /// Speaks what the agent said in the background, once you switch to it and it isn't mid-turn.
     func replayUnheard(_ call: Call) {
-        guard !silent else { return call.dropUnheard() }
+        guard !silent else { return dropUnheard(of: call) }
         guard call.state == .ready || call.state == .waiting else {
             // Mid-turn, it speaks from here on; the earlier part stays in the transcript.
-            if call.turnID != nil, !call.awaitsYou { call.dropUnheard() }
+            if call.turnID != nil, !call.awaitsYou { dropUnheard(of: call) }
             return
         }
         // The one under way says what was added too.
@@ -82,9 +82,16 @@ extension Room {
 
     /// Cuts off what it's catching you up on or asking; the sentence you didn't hear to the end stays in `unheard`.
     func pauseReplay(of call: Call) {
-        guard call.replay != nil else { return }
-        call.pauseReplay()
+        guard let replay = call.replay else { return }
+        replay.cancel()
+        call.replay = nil
         stopSpeaking()
+    }
+
+    /// You answered, or it moved on: what it hadn't said yet stays in the transcript.
+    func dropUnheard(of call: Call) {
+        pauseReplay(of: call)
+        call.unheard = []
     }
 
     /// Until everything queued has been heard or cut off.

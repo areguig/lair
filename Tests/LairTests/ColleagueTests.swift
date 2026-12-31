@@ -774,6 +774,56 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    enum CatchUpEnd: CaseIterable { case boxAnswer, boxAnswerBeforeItsHeard, interrupted, hungUp, hungUpWhileAsking, clickedOK }
+
+    /// Whatever ends what it's catching you up on or asking, its voice stops there and the rest is never made.
+    @Test(.timeLimit(.minutes(1)), arguments: CatchUpEnd.allCases) func whatEndsACatchUpStopsItsVoice(_ ending: CatchUpEnd) async {
+        let session = ScriptedSession { _, _ in }
+        await lookAtIrisOnceItAnswered(session)
+        _ = room.open(Box(title: "Two ways", choices: ["Wait"]), from: "iris")
+        room.focus(atlas)
+        iris.unheard = ["One.", "Two."]
+        let asking = ending == .hungUpWhileAsking || ending == .clickedOK
+        if asking {
+            iris.pendingApproval = ApprovalRequest(id: "r", tool: "bash", summary: "make")
+            iris.state = .waiting
+        }
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made: [String] = [], playing = false
+        room.synthesizer = {
+            made.append($0)
+            if ending == .boxAnswerBeforeItsHeard { for await _ in audio {} }
+            return []
+        }
+        room.playback = {
+            playing = true
+            for await _ in audio {}
+        }
+        room.focus(iris)
+        await wait { ending == .boxAnswerBeforeItsHeard ? !made.isEmpty : playing }
+        #expect(iris.state == (asking ? .waiting : ending == .boxAnswerBeforeItsHeard ? .ready : .speaking))
+        room.speaking = "One."
+        let replay = iris.replay
+        switch ending {
+        case .boxAnswer, .boxAnswerBeforeItsHeard: room.choose("Wait", in: iris)
+        case .interrupted: room.interrupt(iris)
+        case .hungUp, .hungUpWhileAsking: room.hangUp(iris)
+        case .clickedOK: room.answer(iris, decision: .allowOnce)
+        }
+        #expect(iris.replay == nil && room.speaking == nil)
+        finish.finish()
+        await replay?.value
+        let expected: CallState = switch ending {
+        case .boxAnswer, .boxAnswerBeforeItsHeard, .clickedOK: .thinking
+        case .interrupted: .ready
+        case .hungUp, .hungUpWhileAsking: .offline
+        }
+        #expect(made == ["One."] && iris.state == expected)
+        // Cut off without an answer, it can still go on.
+        #expect(iris.unheard == (ending == .interrupted ? ["One.", "Two."] : []))
+        room.hangUp(iris)
+    }
+
     /// Its turn asks for an OK, and you answer before the question's audio is ready.
     @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func answeringBeforeAnOKIsHeardKeepsYourAnswer(_ lookAway: Bool) async {
         let request = ApprovalRequest(id: "r", tool: "bash", summary: "make", spoken: "run a command")

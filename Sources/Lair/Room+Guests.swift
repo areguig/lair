@@ -140,6 +140,7 @@ extension Room {
 
     private func leave(_ call: Call, note: String) {
         resolveQuestion(of: call, with: nil, note: "\(call.agent.name) left before you answered.")
+        dropUnheard(of: call)
         if call.state == .speaking { stopSpeaking() }
         if call.state == .listening { _ = try? microphone.stopCapture() }
         call.visitor = nil
@@ -153,6 +154,7 @@ extension Room {
     /// Dismissed from the panel: out of the room now, and back on its next word.
     func dismiss(_ call: Call) {
         resolveQuestion(of: call, with: nil, note: "Dismissed.")
+        dropUnheard(of: call)
         if call.state == .speaking { stopSpeaking() }
         if call.state == .listening { _ = try? microphone.stopCapture() }
         call.visitor = nil
@@ -184,7 +186,7 @@ extension Room {
     /// The first answer wins; nil tells the guest you didn't answer, and `note` tells you why.
     func resolveQuestion(of call: Call, with answer: String?, note: String = "No answer given.") {
         guard let question = call.question else { return }
-        call.dropUnheard()
+        dropUnheard(of: call)
         // Shown in its card while it waits; the transcript gets it once it's answered.
         if let asked = call.questionText { call.lines.append(.init(role: .agent, text: asked)) }
         call.question = nil

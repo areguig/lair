@@ -385,7 +385,7 @@ import os
         }
         callLink?.revoke(call.id)
         call.approvalsWaiting = []
-        pauseReplay(of: call)
+        dropUnheard(of: call)
         if call.pendingApproval != nil { answer(call, decision: .deny) }
         resolveQuestion(of: call, with: nil)
         call.context = []
@@ -402,7 +402,6 @@ import os
         if call.state == .listening { _ = try? microphone.stopCapture() }
         call.state = .offline
         call.unread = false
-        call.dropUnheard()
         closeMicrophoneIfUnused()
     }
 

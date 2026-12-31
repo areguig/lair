@@ -208,4 +208,35 @@ import Testing
         room.answerQuestion(of: call, with: "Red")
         #expect(await answer.value == "Red")
     }
+
+    /// It leaves, or you dismiss it, while it's asking or catching you up: its voice goes with it.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false], [true, false]) func aGuestThatGoesStopsTalking(_ dismissed: Bool, _ asking: Bool) async {
+        let atlas = AgentConfig(id: "atlas", name: "Atlas", kind: .acp, voice: "anna", color: "#000000")
+        let room = Room(config: LairConfig(agents: [atlas]), microphone: FakeMicrophone())
+        room.readiness = .ready
+        let guest = Guest(id: "g", name: "guest")
+        let call = room.call(for: guest)
+        let (audio, finish) = AsyncStream<Void>.makeStream()
+        var made = 0, playing = false
+        room.synthesizer = { _ in
+            made += 1
+            return []
+        }
+        room.playback = {
+            playing = true
+            for await _ in audio {}
+        }
+        call.unheard = ["Done.", "All of it."]
+        let answer = asking ? Task { await room.guestAsks("Which one?", from: guest) } : nil
+        if !asking { room.focus(call) }
+        while !playing, !Task.isCancelled { await Task.yield() }
+        room.speaking = "Done."
+        let replay = call.replay
+        if dismissed { room.dismiss(call) } else { room.guestLeft(guest) }
+        #expect(call.replay == nil && call.unheard.isEmpty && room.speaking == nil)
+        finish.finish()
+        await replay?.value
+        #expect(made == 1 && call.state == .offline)
+        if let answer { #expect(await answer.value == nil) }
+    }
 }

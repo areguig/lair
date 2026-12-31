@@ -64,6 +64,7 @@ extension Room {
         dismissBox(of: call, end)
         // Now, not in its turn: you may hang up on the one it was opened for before that.
         call.openedFor = nil
+        dropUnheard(of: call)
         if call.state == .listening {
             answering = nil
             _ = try? microphone.stopCapture()
