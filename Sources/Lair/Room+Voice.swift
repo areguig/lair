@@ -68,7 +68,8 @@ extension Room {
             }
             guard !Task.isCancelled else { return }
             call.replay = nil
-            if call.id == focusedID, call.state == .speaking { call.state = call.idle }
+            guard call.id == focusedID else { return }
+            if call.state == .speaking { call.state = call.idle }
             listenForAnswer(in: call)
         }
     }

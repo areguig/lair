@@ -703,6 +703,25 @@ private final class ScriptedSession: AgentSession {
         room.hangUp(iris)
     }
 
+    /// Only the call you're looking at listens once it has caught you up.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func catchingUpListensOnlyIfYoureStillThere(_ lookAway: Bool) async {
+        await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
+        iris.openedFor = nil
+        room.focus(atlas)
+        iris.unheard = ["One."]
+        room.listensForAnswers = true
+        var listens = 0
+        room.listener = { _ in listens += 1 }
+        room.synthesizer = { _ in
+            if lookAway { room.focus(atlas) }
+            return []
+        }
+        room.focus(iris)
+        await iris.replay?.value
+        #expect(listens == (lookAway ? 0 : 1) && iris.unheard == (lookAway ? ["One."] : []))
+        room.hangUp(iris)
+    }
+
     @Test(.timeLimit(.minutes(1))) func talkingWithoutAWorkingMicrophoneDoesntMakeItYours() async {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })
         microphone.fails = true
