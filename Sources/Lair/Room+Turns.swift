@@ -305,11 +305,10 @@ extension Room {
         notifier.remove(request.id)
         // Clicked while Lair was listening for it: what you were saying isn't for the next request.
         if call.state == .listening {
-            _ = try? microphone.stopCapture()
+            stopListening(to: call)
             call.state = .thinking
             closeMicrophoneIfUnused()
         }
-        if answering?.callID == call.id { answering = nil }
         let decision = decision == .allowAlways && !request.canAlwaysAllow ? .allowOnce : decision
         settle(request, in: call, decision: decision, verdict: .approved(decision, action: request.summary))
         guard !call.approvalsWaiting.isEmpty else { return }

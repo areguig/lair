@@ -653,6 +653,52 @@ private final class ScriptedSession: AgentSession {
         #expect(!iris.inCall && !microphone.isCapturing)
     }
 
+    /// Atlas was listening hands-free; its task hasn't woken up yet when you record for Iris and move on.
+    @Test(.timeLimit(.minutes(1))) func talkSendsAfterYouLeaveAHandsFreeListen() async throws {
+        let session = ScriptedSession(Self.quick)
+        room.readiness = .ready
+        room.connect(iris, to: session)
+        atlas.turnID = nil
+        atlas.state = .ready
+        room.listensForAnswers = true
+        room.detectorMaker = { VoiceModels.Detector(pause: .normal) }
+        let listening = try #require(room.listenForAnswer(in: atlas))
+        await wait { microphone.isCapturing }
+        room.transcriber = { _ in "Check the backups" }
+        microphone.recording = Array(repeating: 0, count: 16_000)
+        room.focus(iris)
+        #expect(room.answering == nil && atlas.state == .ready && !microphone.isCapturing)
+        room.pressTalk()
+        room.focus(room.calls[2])
+        await iris.turn?.value
+        #expect(session.prompts.count == 1 && session.prompts.first?.contains("Check the backups") == true)
+        await listening.value
+        room.hangUp(iris)
+        room.hangUp(atlas)
+    }
+
+    /// You leave and come back before the first listen wakes up: it leaves the second one alone.
+    @Test(.timeLimit(.minutes(1))) func anOldListenLeavesTheNewOneAlone() async throws {
+        room.readiness = .ready
+        room.connect(iris, to: ScriptedSession { _, _ in })
+        atlas.turnID = nil
+        atlas.state = .ready
+        room.listensForAnswers = true
+        room.detectorMaker = { VoiceModels.Detector(pause: .normal) }
+        let first = try #require(room.listenForAnswer(in: atlas))
+        await wait { microphone.isCapturing }
+        room.focus(iris)
+        room.focus(atlas)
+        let second = try #require(room.listenForAnswer(in: atlas))
+        await wait { microphone.isCapturing }
+        await first.value
+        #expect(microphone.isCapturing && atlas.state == .listening && room.answering?.callID == atlas.id)
+        room.hangUp(atlas)
+        #expect(room.answering == nil && !microphone.isCapturing)
+        await second.value
+        room.hangUp(iris)
+    }
+
     /// You're back on Iris, which is about to ask for the OK you missed, and you click it.
     @Test(.timeLimit(.minutes(1))) func anOKClickedBeforeItsHeardIsntAskedFor() async {
         await lookAtIrisOnceItAnswered(ScriptedSession { _, _ in })

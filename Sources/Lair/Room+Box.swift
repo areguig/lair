@@ -66,8 +66,7 @@ extension Room {
         call.openedFor = nil
         dropUnheard(of: call)
         if call.state == .listening {
-            answering = nil
-            _ = try? microphone.stopCapture()
+            stopListening(to: call)
         } else if call.state != .ready {
             interrupt(call)
         }

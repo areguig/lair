@@ -142,7 +142,7 @@ extension Room {
         dropUnheard(of: call)
         resolveQuestion(of: call, with: nil, note: "\(call.agent.name) left before you answered.")
         if call.state == .speaking { stopSpeaking() }
-        if call.state == .listening { _ = try? microphone.stopCapture() }
+        if call.state == .listening { stopListening(to: call) }
         call.visitor = nil
         call.state = .offline
         call.lines.append(.init(role: .info, text: note))
@@ -156,7 +156,7 @@ extension Room {
         dropUnheard(of: call)
         resolveQuestion(of: call, with: nil, note: "Dismissed.")
         if call.state == .speaking { stopSpeaking() }
-        if call.state == .listening { _ = try? microphone.stopCapture() }
+        if call.state == .listening { stopListening(to: call) }
         call.visitor = nil
         call.state = .offline
         if call.stranger { calls.removeAll { $0 === call } }
@@ -178,8 +178,7 @@ extension Room {
     func answerQuestion(of call: Call, with typed: String) {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        if call.state == .listening { _ = try? microphone.stopCapture() }
-        if answering?.callID == call.id { answering = nil }
+        if call.state == .listening { stopListening(to: call) }
         resolveQuestion(of: call, with: text)
     }
 
@@ -201,8 +200,7 @@ extension Room {
             call.lines.append(.init(role: .info, text: note))
         }
         Self.log.notice("\(call.id, privacy: .public): \(answer == nil ? "no answer" : "answered", privacy: .public)")
-        if call.state == .listening { _ = try? microphone.stopCapture() }
-        if answering?.callID == call.id { answering = nil }
+        if call.state == .listening { stopListening(to: call) }
         if call.inCall { call.state = .ready }
         question.resume(returning: answer)
         closeMicrophoneIfUnused()

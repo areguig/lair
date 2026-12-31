@@ -15,7 +15,7 @@ extension Room {
         case .microphoneDenied, .failed: return show(hint: "Lair can't listen yet; see below.")
         }
         // Already listening for your answer: the key takes over, and letting go sends.
-        if answering != nil, focused?.state == .listening { return answering = nil }
+        if answering?.callID == focusedID, focused?.state == .listening { return answering = nil }
         // An agent waiting on your OK takes the answer, even if another one is in focus.
         if focused?.state != .waiting, let waiting = calls.first(where: { $0.state == .waiting }) {
             if waiting.askedBy != nil { waiting.focusBackTo = focusedID }
@@ -47,9 +47,8 @@ extension Room {
 
     func releaseTalk() {
         guard let call = focused, call.state == .listening else { return }
-        answering = nil
         defer { closeMicrophoneIfUnused() }
-        let samples = (try? microphone.stopCapture()) ?? []
+        let samples = stopListening(to: call)
         guard samples.count >= minimumSpeech else {
             call.state = call.idle
             settle(call.utterance, in: call)
@@ -137,15 +136,20 @@ extension Room {
             speaker?.play(.yourTurn)
             microphone.startCapture()
             call.state = .listening
-            answering = Answering(callID: call.id, since: .now)
+            let since = Date.now
+            answering = Answering(callID: call.id, since: since)
+            // Not a later one on the same call: you may leave and come back before this wakes up.
+            @MainActor func stillListening() -> Bool {
+                answering?.callID == call.id && answering?.since == since && call.state == .listening
+            }
             let start = Self.clock.now
             var turn = FollowUp.Turn()
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
-                guard answering?.callID == call.id, call.state == .listening, call.id == focusedID,
+                guard stillListening(), call.id == focusedID,
                       let samples = try? microphone.captured(),
                       let next = try? await voice.listen(detector, to: samples),
-                      answering?.callID == call.id, call.state == .listening
+                      stillListening()
                 else { break }
                 detector = next
                 if detector.speaking { answering?.hearing = true }
@@ -153,13 +157,19 @@ extension Room {
                 case .listen: continue
                 case .send: return releaseTalk()
                 case .giveUp:
-                    _ = try? microphone.stopCapture()
+                    _ = stopListening(to: call)
                     call.state = call.idle
                     closeMicrophoneIfUnused()
                 }
                 break
             }
-            if answering?.callID == call.id { answering = nil }
+            if answering?.since == since { answering = nil }
         }
+    }
+
+    /// Ends the recording on `call`, and its hands-free listen if it had one.
+    @discardableResult func stopListening(to call: Call) -> [Float] {
+        if answering?.callID == call.id { answering = nil }
+        return (try? microphone.stopCapture()) ?? []
     }
 }

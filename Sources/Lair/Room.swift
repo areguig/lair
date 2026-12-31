@@ -247,10 +247,10 @@ import os
         defer { replayUnheard(call) }
         if let previous = focused {
             // What you told it so far is sent; half an answer isn't.
-            if previous.state == .listening, answering == nil, !previous.awaitsYou {
+            if previous.state == .listening, answering?.callID != previous.id, !previous.awaitsYou {
                 releaseTalk()
             } else if previous.state == .listening {
-                _ = try? microphone.stopCapture()
+                stopListening(to: previous)
                 previous.state = previous.idle
                 closeMicrophoneIfUnused()
             }
@@ -398,7 +398,7 @@ import os
         call.session = nil
         if call.state == .speaking || call.id == focusedID && speaking != nil { stopSpeaking() }
         // Other calls keep the microphone open; this one's capture must still end.
-        if call.state == .listening { _ = try? microphone.stopCapture() }
+        if call.state == .listening { stopListening(to: call) }
         call.state = .offline
         call.unread = false
         closeMicrophoneIfUnused()
