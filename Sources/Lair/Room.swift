@@ -225,8 +225,10 @@ import os
         guard let minutes = quietMinutes else { return }
         let cutoff = Date.now - TimeInterval(minutes * 60)
         for call in calls where call.isQuiet(since: cutoff) {
+            // It still has another agent's answer to tell you.
+            if calls.contains(where: { $0.askedBy?.callID == call.id }) { continue }
             let conversation = call.conversation.flatMap { $0.belongs(to: call.agent) ? $0 : nil }
-            hangUp(call)
+            hangUp(call, withOpened: false)
             call.paused = conversation
             let next = conversation == nil ? "The next call starts a new conversation." : "Talk to go on where you left off."
             call.lines.append(.init(role: .info, text: "Hung up after \(minutes) min of quiet. \(next)"))
@@ -243,6 +245,7 @@ import os
             if previous.state == .listening {
                 _ = try? microphone.stopCapture()
                 previous.state = previous.idle
+                closeMicrophoneIfUnused()
             }
             if previous.state == .speaking {
                 stopSpeaking()
@@ -364,11 +367,12 @@ import os
             + VoicePrompt.start(agent.spokenLanguage)
     }
 
-    func hangUp(_ call: Call) {
+    /// `withOpened`: also ends the calls opened to answer this one. After a quiet spell they end on their own.
+    func hangUp(_ call: Call, withOpened: Bool = true) {
         stopAllColleagues(of: call)
         // Cleared first: two calls can each have been opened for the other.
         (call.askedBy, call.openedFor) = (nil, nil)
-        for opened in calls where opened.openedFor == call.id { hangUp(opened) }
+        for opened in calls where withOpened && opened.openedFor == call.id { hangUp(opened) }
         callLink?.revoke(call.id)
         call.approvalsWaiting = []
         if call.pendingApproval != nil { answer(call, decision: .deny) }
@@ -446,7 +450,7 @@ import os
 
     /// Guests hold no call of their own: the microphone is only needed for a question, or for a call you're in.
     var needsMicrophone: Bool {
-        calls.contains { $0.visitor != nil ? $0.question != nil : $0.inCall && $0.openedFor == nil }
+        calls.contains { $0.visitor != nil ? $0.question != nil : $0.inCall && ($0.openedFor == nil || $0.state == .listening) }
     }
 
     func closeMicrophoneIfUnused() {

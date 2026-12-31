@@ -60,6 +60,8 @@ extension Room {
                 outcome.stopped = true
             }
             outcome.finished = true
+            // The asker is about to tell you: a quiet spell doesn't end its call just before.
+            if !outcome.stopped { source.quietSince = .now }
             giveBackFocus(from: target)
         }
         // In the asking agent's voice, so the wait isn't a silence.

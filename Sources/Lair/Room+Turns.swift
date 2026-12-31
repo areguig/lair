@@ -295,6 +295,7 @@ extension Room {
         if call.state == .listening {
             _ = try? microphone.stopCapture()
             call.state = .thinking
+            closeMicrophoneIfUnused()
         }
         if answering?.callID == call.id { answering = nil }
         let decision = decision == .allowAlways && !request.canAlwaysAllow ? .allowOnce : decision
